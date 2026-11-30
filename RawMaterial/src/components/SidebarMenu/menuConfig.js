@@ -63,7 +63,7 @@ export const flatMenuItems = [
   { path: "single-out", label: "Raw Material Out", icon: MdOutbox, roles: ["Store"] },
   { path: "return-material", label: "Return Material to Store", icon: MdAssignmentReturn, roles: ["Store"] },
   { path: "po-stock-receiving", label: "PO Stock Receiving", icon: MdMoveToInbox, roles: ["Store"] },
-  { path: "received-items", label: "Daily Received Item", icon: MdFactCheck, roles: ["Store", "Purchase", "Admin", "Production"] },
+  { path: "received-items", label: "Daily Received Item", icon: MdFactCheck, roles: ["Store"] },
   { path: "add-container", label: "Add Container", icon: MdAllInbox, roles: ["Store"] },
   { path: "item-wise-container", label: "Item Wise Container", icon: MdInventory, roles: ["Store"] },
   { path: "user-stock-data", label: "User Stock History", icon: MdManageHistory, roles: ["Store", "Production"] },

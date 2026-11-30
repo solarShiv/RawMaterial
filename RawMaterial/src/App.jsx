@@ -215,7 +215,7 @@ const AppRoutes = () => {
         <Route
           path="received-items"
           element={
-            <ProtectedRoute allowedRoles={["Store", "Purchase", "Admin", "Production"]}>
+            <ProtectedRoute allowedRoles={["Store"]}>
               <ReceivedItems />
             </ProtectedRoute>
           }
