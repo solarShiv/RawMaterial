@@ -43,6 +43,7 @@ const InstallationStock = lazy(() => import("./pages/Purchase/InstallationStock"
 const SingleOut = lazy(() => import("./pages/LineWorker/StoreKeeper/SingleOut/SingleOut"));
 const ReturnMaterial = lazy(() => import("./pages/LineWorker/StoreKeeper/ReturnMaterial/ReturnMaterial"));
 const PoStockReceiving = lazy(() => import("./pages/LineWorker/StoreKeeper/PoStockReceiving/PoStockReceiving"));
+const ReceivedItems = lazy(() => import("./pages/LineWorker/StoreKeeper/ReceivedItems/ReceivedItems"));
 const ReceivedPurchaseStock = lazy(() => import("./pages/LineWorker/StoreKeeper/PoStockReceiving/ReceivedPurchaseStock"));
 const AddContainer = lazy(() => import("./pages/LineWorker/StoreKeeper/AddContainer/AddContainer"));
 const ItemWiseContainer = lazy(() => import("./pages/LineWorker/StoreKeeper/ItemWiseContainer/ItemWiseContainer"));
@@ -207,6 +208,15 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute allowedRoles={["Store"]}>
               <PoStockReceiving />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="received-items"
+          element={
+            <ProtectedRoute allowedRoles={["Store", "Purchase", "Admin", "Production"]}>
+              <ReceivedItems />
             </ProtectedRoute>
           }
         />
