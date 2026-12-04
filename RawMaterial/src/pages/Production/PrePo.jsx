@@ -504,42 +504,61 @@ const PrePo = () => {
   }, []);
 
   return (
-    <div className="min-h-[60vh] bg-gradient-to-br from-ink-50 to-ink-100 p-4 md:p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="min-h-screen bg-ink-50 px-3 py-5 sm:px-5 sm:py-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5 sm:space-y-6">
+        <header className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">
+            Purchase workflow
+          </p>
+          <h1 className="text-2xl font-bold text-ink-950 sm:text-3xl">
+            Pre-PO Request
+          </h1>
+          <p className="max-w-2xl text-sm text-ink-600">
+            Select a vendor and add the items for your pre-purchase request.
+          </p>
+        </header>
 
         {/* Basic Information */}
-        <div className="bg-white rounded-xl shadow-sm border border-ink-200 p-6 mb-6">
-          <h2 className="text-xl font-semibold text-ink-800 mb-6 pb-3 border-b border-ink-200">
-            Basic Information
-          </h2>
+        <section className="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-5 border-b border-ink-200 pb-4">
+            <h2 className="text-lg font-semibold text-ink-950 sm:text-xl">
+              Basic Information
+            </h2>
+            <p className="mt-1 text-sm text-ink-500">
+              Choose the vendor for this request.
+            </p>
+          </div>
 
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-ink-700 mb-2">
-                  Select Vendor *
-                </label>
-                {/* Searchable vendor dropdown: type to filter the long vendor list */}
-                <SearchableSelect
-                  options={vendorsList.map((v) => ({ id: v.id, name: v.displayName || v.name || "" }))}
-                  value={selectedVendor}
-                  onChange={(id) => setSelectedVendor(id)}
-                  placeholder="-- Select Vendor --"
-                  searchPlaceholder="Search vendor…"
-                  wrapText
-                />
-              </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="md:col-span-2 lg:max-w-2xl">
+              <label className="mb-2 block text-sm font-medium text-ink-700">
+                Select Vendor *
+              </label>
+              {/* Searchable vendor dropdown: type to filter the long vendor list */}
+              <SearchableSelect
+                options={vendorsList.map((v) => ({ id: v.id, name: v.displayName || v.name || "" }))}
+                value={selectedVendor}
+                onChange={(id) => setSelectedVendor(id)}
+                placeholder="-- Select Vendor --"
+                searchPlaceholder="Search vendor…"
+                wrapText
+              />
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Item Details */}
-        <div className="bg-white rounded-xl shadow-sm border border-ink-200 p-6 mb-6">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 pb-3 border-b border-ink-200">
-            <h2 className="text-xl font-semibold text-ink-800">Item Details</h2>
+        <section className="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-5 flex flex-col gap-4 border-b border-ink-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-ink-950 sm:text-xl">Item Details</h2>
+              <p className="mt-1 text-sm text-ink-500">
+                Add the products and quantities you need.
+              </p>
+            </div>
             <button
               type="button"
-              className="px-4 py-2.5 bg-brand-400 text-dark rounded-lg transition-colors duration-200 font-medium flex items-center"
+              className="flex w-full items-center justify-center rounded-lg bg-brand-400 px-4 py-2.5 font-medium text-ink-950 transition-colors duration-200 hover:bg-brand-500 sm:w-auto"
               onClick={addItemDetail}
             >
               <svg
@@ -559,20 +578,20 @@ const PrePo = () => {
             </button>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-5">
             {itemDetails.map((item, index) => (
               <div
                 key={item.id}
-                className="border border-ink-200 rounded-xl overflow-hidden"
+                className="relative rounded-xl border border-ink-200"
               >
-                <div className="bg-ink-50 px-6 py-4 border-b border-ink-200 flex justify-between items-center">
-                  <h3 className="text-lg font-semibold text-ink-800">
+                <div className="flex items-center justify-between rounded-t-xl border-b border-ink-200 bg-ink-50 px-4 py-3 sm:px-5 sm:py-4">
+                  <h3 className="text-base font-semibold text-ink-900 sm:text-lg">
                     Item {index + 1}
                   </h3>
                   {itemDetails.length > 1 && (
                     <button
                       type="button"
-                      className="px-3 py-1.5 text-sm bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors duration-200 font-medium"
+                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-700 transition-colors duration-200 hover:bg-red-100"
                       onClick={() => removeItemDetail(item.id)}
                     >
                       Remove
@@ -580,14 +599,14 @@ const PrePo = () => {
                   )}
                 </div>
 
-                <div className="p-6">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div className="p-4 sm:p-5">
+                  <div className="mb-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 sm:gap-5">
                     {/* Item dropdown */}
                     <div
-                      className="relative"
+                      className="relative min-w-0"
                       ref={(el) => (dropdownRefs.current[item.id] = el)}
                     >
-                      <label className="block text-sm font-medium text-ink-700 mb-2">
+                      <label className="mb-2 block text-sm font-medium text-ink-700">
                         Select Item *
                         {loadingItems[item.id] && (
                           <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-ink-950">
@@ -620,7 +639,7 @@ const PrePo = () => {
                         type="button"
                         onClick={() => toggleItemDropdown(item.id)}
                         disabled={loadingItems[item.id]}
-                        className={`w-full px-4 py-2.5 border border-ink-300 rounded-lg text-left focus:ring-2 focus:ring-brand-400/40 focus:border-brand-500 transition-colors duration-200 flex justify-between items-center ${
+                        className={`flex w-full min-w-0 items-center justify-between rounded-lg border border-ink-300 px-3 py-2.5 text-left transition-colors duration-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/40 sm:px-4 ${
                           loadingItems[item.id] ? "opacity-50" : ""
                         }`}
                       >
@@ -654,7 +673,7 @@ const PrePo = () => {
                       </button>
 
                       {openItemDropdown === item.id && (
-                        <div className="absolute z-50 w-full mt-1 bg-white border border-ink-300 rounded-lg shadow-card max-h-96 overflow-hidden">
+                        <div className="absolute z-50 mt-1 max-h-80 w-full overflow-hidden rounded-lg border border-ink-300 bg-white shadow-pop">
                           <div className="sticky top-0 bg-white p-2 border-b border-ink-200">
                             <div className="relative">
                               <svg
@@ -711,7 +730,7 @@ const PrePo = () => {
                             </div>
                           </div>
 
-                          <div className="overflow-y-auto max-h-64">
+                          <div className="max-h-56 overflow-y-auto">
                             {getFilteredItems(item.id).length > 0 ? (
                               getFilteredItems(item.id).map((itemOption) => (
                                 <button
@@ -785,8 +804,8 @@ const PrePo = () => {
                     </div>
 
                     {/* Unit */}
-                    <div>
-                      <label className="block text-sm font-medium text-ink-700 mb-2">
+                    <div className="min-w-0">
+                      <label className="mb-2 block text-sm font-medium text-ink-700">
                         Select Unit *
                         {loadingItems[item.id] && (
                           <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-ink-950">
@@ -824,11 +843,11 @@ const PrePo = () => {
                           )
                         }
                         disabled={loadingItems[item.id]}
-                        className={`w-full px-4 py-2.5 border ${
+                        className={`w-full min-w-0 rounded-lg border px-3 py-2.5 transition-colors duration-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/40 sm:px-4 ${
                           item.selectedItem && !item.selectedUnit
                             ? "border-orange-300"
                             : "border-ink-300"
-                        } rounded-lg focus:ring-2 focus:ring-brand-400/40 focus:border-brand-500 transition-colors duration-200 ${
+                        } ${
                           loadingItems[item.id] ? "opacity-50" : ""
                         }`}
                       >
@@ -873,9 +892,9 @@ const PrePo = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                  <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
                     <div>
-                      <label className="block text-sm font-medium text-ink-700 mb-2">
+                      <label className="mb-2 block text-sm font-medium text-ink-700">
                         Quantity
                       </label>
                       <input
@@ -887,7 +906,7 @@ const PrePo = () => {
                             updateItemDetail(item.id, "quantity", value);
                           }
                         }}
-                        className="w-full px-4 py-2.5 border border-ink-300 rounded-lg focus:ring-2 focus:ring-brand-400/40 focus:border-brand-500 transition-colors duration-200"
+                        className="w-full rounded-lg border border-ink-300 px-3 py-2.5 transition-colors duration-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/40 sm:px-4"
                         placeholder="0"
                         inputMode="numeric"
                         pattern="[0-9]*"
@@ -897,7 +916,7 @@ const PrePo = () => {
                       </p>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-ink-700 mb-2">
+                      <label className="mb-2 block text-sm font-medium text-ink-700">
                         Rate
                       </label>
                       <input
@@ -909,7 +928,7 @@ const PrePo = () => {
                             updateItemDetail(item.id, "rate", value);
                           }
                         }}
-                        className="w-full px-4 py-2.5 border border-ink-300 rounded-lg focus:ring-2 focus:ring-brand-400/40 focus:border-brand-500 transition-colors duration-200"
+                        className="w-full rounded-lg border border-ink-300 px-3 py-2.5 transition-colors duration-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/40 sm:px-4"
                         placeholder="0"
                         inputMode="numeric"
                         pattern="[0-9]*"
@@ -924,21 +943,24 @@ const PrePo = () => {
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
         {/* Submit button */}
-        <div className="bg-white rounded-xl shadow-sm border border-ink-200 p-6">
-          <div className="flex flex-col sm:flex-row justify-center sm:justify-end space-y-4 sm:space-y-0 sm:space-x-4">
+        <section className="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-ink-500">
+              Review the vendor and item details before submitting.
+            </p>
             <button
               type="button"
-              className="px-6 py-3 bg-brand-400 text-dark rounded-lg hover:bg-brand-400 transition-colors duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full rounded-lg bg-brand-400 px-6 py-3 font-semibold text-ink-950 transition-colors duration-200 hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               onClick={handleSubmit}
               disabled={!selectedVendor}
             >
               Pre Po Request
             </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

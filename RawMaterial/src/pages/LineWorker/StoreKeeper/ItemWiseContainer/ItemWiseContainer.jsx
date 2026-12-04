@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Api from "../../../../auth/Api";
-import { Boxes, CheckCircle2, AlertCircle, Trash2, Send } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Boxes, CheckCircle2, AlertCircle, Trash2, Send, Plus } from "lucide-react";
 import ContainerMultiSelect from "../../../../components/dropdown/ContainerMultiSelect";
 import SearchableSelect from "../../../../components/dropdown/SearchableSelect";
 import { getUserWarehouseId, containerListUrl, apiErrorText } from "../../../../utils/warehouse";
@@ -29,6 +30,11 @@ const mergeWarehouseItems = (list) => {
 };
 
 const ItemWiseContainer = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Set by Add Container after a successful create
+  const [justAdded] = useState(() => location.state || null);
+
   const [items, setItems] = useState([]);
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +45,25 @@ const ItemWiseContainer = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(justAdded?.message || "");
+
+  // Clear the router state so a refresh doesn't show the message again
+  useEffect(() => {
+    if (location.state) navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Pre-select the container that was just created, once the list has loaded
+  useEffect(() => {
+    if (!justAdded || containers.length === 0) return;
+    const match =
+      containers.find((c) => justAdded.newContainerId != null && String(c.id) === String(justAdded.newContainerId)) ||
+      containers.find((c) => c.name.trim().toLowerCase() === justAdded.newContainerName?.trim().toLowerCase());
+    if (match) {
+      setContainerIds((ids) => (ids.includes(match.id) ? ids : [...ids, match.id]));
+      setQuantities((q) => ({ ...q, [match.id]: q[match.id] ?? "" }));
+    }
+  }, [justAdded, containers]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -141,6 +165,10 @@ const ItemWiseContainer = () => {
             </span>
             <h2 className="card-title">Item Wise Container</h2>
           </div>
+          <Link to="/add-container" className="btn-primary btn-sm self-start sm:self-auto">
+            <Plus className="h-4 w-4" />
+            Add Container
+          </Link>
         </div>
 
         <div className="card-body space-y-5">

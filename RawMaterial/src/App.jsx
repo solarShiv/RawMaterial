@@ -66,6 +66,9 @@ const PrePo = lazy(() => import("./pages/Production/PrePo"));
 const PrePoRequestHistory = lazy(() => import("./pages/Production/PrePoRequestHistory"));
 const RegisterEmployee = lazy(() => import("./pages/auth/RegisterEmployee"));
 const ExcelPurchaseOrderUpload = lazy(() => import("./pages/Purchase/ExcelPurchaseOrderUpload"));
+const Contractors = lazy(() => import("./pages/Contractor/Contractors"));
+const Equipment = lazy(() => import("./pages/Contractor/Equipment"));
+const IssueRequests = lazy(() => import("./pages/Contractor/IssueRequests"));
 
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const { user, loading } = useUser();
@@ -220,6 +223,7 @@ const AppRoutes = () => {
             </ProtectedRoute>
           }
         />
+
 
         <Route
           path="add-container"
@@ -382,6 +386,41 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute allowedRoles={["Purchase"]}>
               <UpdateCompany />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="contractors"
+          element={
+            <ProtectedRoute allowedRoles={["Admin", "Purchase", "Store", "Production"]}>
+              <Contractors />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="equipment"
+          element={
+            <ProtectedRoute allowedRoles={["Admin", "Purchase", "Store", "Production"]}>
+              <Equipment />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="issue-to-equipment"
+          element={
+            // The form is now a "New request" pop-up on the requests page
+            <Navigate to="/issue-requests" replace />
+          }
+        />
+
+        <Route
+          path="issue-requests"
+          element={
+            <ProtectedRoute allowedRoles={["Store", "Purchase", "Admin"]}>
+              <IssueRequests />
             </ProtectedRoute>
           }
         />

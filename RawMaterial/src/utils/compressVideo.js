@@ -6,12 +6,14 @@ export const MAX_VIDEO_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const AUDIO_BPS = 64_000;
 const LOW_AUDIO_BPS = 32_000; // used when the size budget is tight
-const MIN_VIDEO_BPS = 100_000;
+const NO_AUDIO_BELOW_BPS = 160_000; // tighter than this, drop the sound to keep the picture
+const MIN_VIDEO_BPS = 40_000; // very low, so even long or huge source files still fit
 const SAFETY = 0.8; // aim below the limit; MediaRecorder bitrate is approximate
 
 // Each retry gets smaller and smoother to encode, so the result reliably lands under the limit
-const HEIGHT_STEPS = [720, 480, 360, 240];
-const FPS_STEPS = [30, 24, 20, 15];
+const HEIGHT_STEPS = [720, 480, 360, 240, 180, 144];
+const FPS_STEPS = [30, 24, 20, 15, 12, 10];
+const MAX_ATTEMPTS = 6;
 
 const MIME_CANDIDATES = [
   "video/mp4;codecs=avc1,mp4a",
@@ -74,9 +76,10 @@ const encodeOnce = async (file, { videoBps, audioBps, maxHeight, fps }, onProgre
     const ctx = canvas.getContext("2d");
     const stream = canvas.captureStream(fps);
 
-    // Route audio through Web Audio so it works in Safari too (no video.captureStream there)
+    // Route audio through Web Audio so it works in Safari too (no video.captureStream there).
+    // audioBps 0 = leave the sound out to save space.
     let hasAudio = false;
-    try {
+    if (audioBps > 0) try {
       const AC = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AC();
       await audioCtx.resume();
@@ -112,6 +115,7 @@ const encodeOnce = async (file, { videoBps, audioBps, maxHeight, fps }, onProgre
     const ended = new Promise((resolve) => (video.onended = resolve));
 
     video.currentTime = 0;
+    if (!hasAudio) video.muted = true;
     try {
       await video.play();
     } catch {
@@ -168,33 +172,42 @@ export const compressVideo = async (file, { maxBytes = MAX_VIDEO_BYTES, onProgre
     throw new Error("Could not read the video duration");
   }
 
-  // Bitrate budget from the duration: total bits allowed / seconds
+  // Bitrate budget from the duration: total bits allowed / seconds.
+  // The source file size does not matter (100 MB or more is fine) — only the length does.
   const budgetBps = (maxBytes * 8 * SAFETY) / duration;
-  const audioBps = budgetBps > 600_000 ? AUDIO_BPS : LOW_AUDIO_BPS;
-  let videoBps = budgetBps - audioBps;
-  if (videoBps < MIN_VIDEO_BPS) {
-    const maxSeconds = Math.floor((maxBytes * 8 * SAFETY) / (MIN_VIDEO_BPS + LOW_AUDIO_BPS));
-    throw new Error(`Video is too long to fit in 5 MB. Please record a clip shorter than ${maxSeconds} seconds.`);
+  let audioBps = budgetBps > 600_000 ? AUDIO_BPS : budgetBps > NO_AUDIO_BELOW_BPS ? LOW_AUDIO_BPS : 0;
+  let videoBps = Math.max(MIN_VIDEO_BPS, budgetBps - audioBps);
+  if (budgetBps < MIN_VIDEO_BPS) {
+    // Even a silent, tiny picture cannot fit: only a very long clip ends up here (~15+ minutes)
+    const maxMinutes = Math.floor((maxBytes * 8 * SAFETY) / MIN_VIDEO_BPS / 60);
+    throw new Error(`Video is too long to fit in ${limitMb(maxBytes)}. Please use a clip shorter than ${maxMinutes} minutes.`);
   }
 
   // Start resolution from the budget: a small budget starts lower
-  let step = videoBps > 1_500_000 ? 0 : videoBps > 600_000 ? 1 : videoBps > 300_000 ? 2 : 3;
+  let step =
+    videoBps > 1_500_000 ? 0 : videoBps > 600_000 ? 1 : videoBps > 300_000 ? 2 : videoBps > 150_000 ? 3 : 4;
+  let fpsStep = step;
 
-  for (let attempt = 0; attempt < HEIGHT_STEPS.length; attempt++) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const settings = {
       videoBps,
       audioBps,
       maxHeight: HEIGHT_STEPS[step],
-      fps: FPS_STEPS[Math.min(attempt, FPS_STEPS.length - 1)],
+      fps: FPS_STEPS[fpsStep],
     };
     const out = await encodeOnce(file, settings, onProgress);
     if (out.size <= maxBytes) {
       onProgress?.(100);
       return out;
     }
-    // Encoder overshot: shrink the bitrate in proportion, and drop resolution and frame rate
+    // Encoder overshot: shrink the bitrate in proportion, drop resolution and frame rate,
+    // and give up the sound before giving up on the size limit
     videoBps = Math.max(MIN_VIDEO_BPS, videoBps * (maxBytes / out.size) * 0.8);
     step = Math.min(step + 1, HEIGHT_STEPS.length - 1);
+    fpsStep = Math.min(fpsStep + 1, FPS_STEPS.length - 1);
+    if (attempt >= 1) audioBps = 0;
   }
-  throw new Error("Could not compress the video below 5 MB. Please record a shorter clip.");
+  throw new Error(`Could not compress the video below ${limitMb(maxBytes)}. Please use a shorter clip.`);
 };
+
+const limitMb = (bytes) => `${Math.round(bytes / (1024 * 1024))} MB`;

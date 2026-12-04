@@ -15,6 +15,7 @@ import {
   X,
   PackageCheck,
   Search,
+  ScrollText,
 } from "lucide-react";
 
 const toNum = (value) => parseFloat(value) || 0;
@@ -49,6 +50,118 @@ const normalizeContainers = (payload) => {
     .filter((c) => c.id != null && c.name);
 };
 
+// Upload limits enforced by the server: images 2 MB, PDFs 10 MB, one file per field
+const ALLOWED_DOC_EXTS = ["jpeg", "jpg", "png", "pdf"];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+const validateDocFile = (file) => {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!ALLOWED_DOC_EXTS.includes(ext)) return "Only PDF, JPG, JPEG or PNG files are allowed";
+  if (ext === "pdf" && file.size > MAX_PDF_BYTES) return "PDF must be 10 MB or smaller";
+  if (ext !== "pdf" && file.size > MAX_IMAGE_BYTES) return "Image must be 2 MB or smaller";
+  return null;
+};
+
+// One receiving document (invoice or challan): its number and its file travel together
+const DocumentGroup = ({
+  title,
+  icon: Icon,
+  numberLabel,
+  numberPlaceholder,
+  number,
+  onNumberChange,
+  file,
+  onFileChange,
+  error,
+}) => {
+  const hasNumber = !!number.trim();
+  const complete = !!file && hasNumber;
+  const status = complete
+    ? { text: "Complete", cls: "badge-green" }
+    : file && !hasNumber
+    ? { text: "Number missing", cls: "badge-yellow" }
+    : null;
+
+  return (
+    <div
+      className={`rounded-xl border p-4 ${
+        error ? "border-red-300 bg-red-50/60" : complete ? "border-green-300 bg-green-50/50" : "border-ink-200"
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-2 text-sm font-bold text-ink-950">
+          <Icon className="h-4 w-4 text-ink-500" /> {title}
+        </h4>
+        {status && (
+          <span className={status.cls}>
+            {complete && <CheckCircle2 className="h-3.5 w-3.5" />}
+            {status.text}
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="label">
+            {numberLabel} {file && <span className="text-red-500">*</span>}
+          </label>
+          <input
+            type="text"
+            className={`input ${error ? "!border-red-400 focus:!ring-red-300" : ""}`}
+            value={number}
+            onChange={(e) => onNumberChange(e.target.value)}
+            placeholder={numberPlaceholder}
+            maxLength={50}
+          />
+        </div>
+
+        <div>
+          <label className="label">{title} file</label>
+          {file ? (
+            <div className="flex items-center gap-2 rounded-lg border border-ink-300 bg-white px-3 py-2">
+              <Paperclip className="h-4 w-4 shrink-0 text-ink-500" />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900" title={file.name}>
+                {file.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => onFileChange(null)}
+                aria-label={`Remove ${title.toLowerCase()} file`}
+                className="rounded p-1 text-ink-500 hover:bg-red-50 hover:text-red-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-ink-300 bg-white px-3 py-2 text-sm text-ink-600 transition-colors hover:border-brand-500 hover:bg-brand-50">
+              <Upload className="h-4 w-4 shrink-0" />
+              <span>Upload PDF or image</span>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="hidden"
+                onChange={(e) => {
+                  onFileChange(e.target.files[0] || null);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          )}
+        </div>
+      </div>
+
+      {error ? (
+        <p className="mt-2 flex items-start gap-1 text-xs font-semibold text-red-600">
+          <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" /> {error}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-ink-500">PDF up to 10 MB · JPG/PNG up to 2 MB</p>
+      )}
+    </div>
+  );
+};
+
 const ReceivedPurchaseStock = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -57,6 +170,10 @@ const ReceivedPurchaseStock = () => {
   const [itemInputs, setItemInputs] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [billFile, setBillFile] = useState(null);
+  const [challanNumber, setChallanNumber] = useState("");
+  const [challanFile, setChallanFile] = useState(null);
+  const [docErrors, setDocErrors] = useState({ invoice: "", challan: "", general: "" });
+  const documentsRef = useRef(null);
   const [filteredItems, setFilteredItems] = useState([]);
   const [fetchVehicle, setFetchVehicle] = useState([]);
   const [selectedVehicle, setSelectedVehicle] = useState("");
@@ -220,6 +337,22 @@ const ReceivedPurchaseStock = () => {
     }
   };
 
+  const clearDocError = (key) =>
+    setDocErrors((prev) => (prev[key] || prev.general ? { ...prev, [key]: "", general: "" } : prev));
+
+  // Reject a bad file before it is attached, so it never makes a round trip
+  const pickDocFile = (key, setter) => (file) => {
+    if (file) {
+      const fileError = validateDocFile(file);
+      if (fileError) {
+        setDocErrors((prev) => ({ ...prev, [key]: `${file.name}: ${fileError}` }));
+        return;
+      }
+    }
+    setter(file);
+    clearDocError(key);
+  };
+
   const handleInputChange = (index, field, value) => {
     setItemInputs((prev) => {
       const updated = [...prev];
@@ -356,8 +489,20 @@ const ReceivedPurchaseStock = () => {
         return;
       }
 
-      if (!invoiceNumber.trim()) {
-        alert("Please enter invoice number");
+      // Documents: at least one file, and each file needs its own number
+      const nextDocErrors = { invoice: "", challan: "", general: "" };
+      if (billFile && !invoiceNumber.trim()) {
+        nextDocErrors.invoice = "Enter the invoice number for the attached invoice";
+      }
+      if (challanFile && !challanNumber.trim()) {
+        nextDocErrors.challan = "Enter the challan number for the attached challan";
+      }
+      if (!billFile && !challanFile) {
+        nextDocErrors.general = "Attach an invoice or a challan (or both) to receive this delivery";
+      }
+      if (nextDocErrors.invoice || nextDocErrors.challan || nextDocErrors.general) {
+        setDocErrors(nextDocErrors);
+        documentsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
         setIsSubmitting(false);
         return;
       }
@@ -377,7 +522,9 @@ const ReceivedPurchaseStock = () => {
 
       formData.append("purchaseOrderId", poData.id);
       formData.append("items", JSON.stringify(itemsToSend));
-      formData.append("invoiceNumber", invoiceNumber);
+      // A number without its file is accepted, so send whatever was typed
+      if (invoiceNumber.trim()) formData.append("invoiceNumber", invoiceNumber.trim());
+      if (challanNumber.trim()) formData.append("challanNumber", challanNumber.trim());
 
       // Only append vehicle data if warehouse matches
       if (TARGET_WAREHOUSE_IDS.includes(userWarehouseId)) {
@@ -389,21 +536,56 @@ const ReceivedPurchaseStock = () => {
         }
       }
 
-      if (billFile) {
-        formData.append("billFile", billFile);
+      if (billFile) formData.append("billFile", billFile);
+      if (challanFile) formData.append("challanFile", challanFile);
+
+      // Content-Type is left to the browser so it adds the multipart boundary
+      const res = await Api.post("/v2/store-keeper/purchaseOrder/receive", formData);
+      const result = res.data || {};
+
+      // Receipt saved but warehouse stock update failed: warn, never offer a retry
+      if (result.stockUpdateFailed?.length) {
+        alert(`Warning: ${result.message || "Receipt saved, but the warehouse stock update failed."}`);
+        navigate(-1);
+        return;
       }
 
-      await Api.post("/v2/store-keeper/purchaseOrder/receive", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
-
-      alert(`Purchase stock received successfully!`);
+      const source = result.source || result.data?.source;
+      alert(
+        [
+          result.message || "Purchase stock received successfully!",
+          source?.sourcePoNumber && `Source PO ${source.sourcePoNumber} was also received.`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
       navigate(-1);
     } catch (error) {
       console.error("Submission error:", error);
-      alert(apiErrorText(error, "Submission failed"));
+      const status = error?.response?.status;
+      const message = apiErrorText(error, "Submission failed");
+
+      // Duplicate invoice/challan number: show it against the field to fix.
+      // Files stay attached because the server deleted its copies.
+      if (status === 409 && /^invoice\b/i.test(message)) {
+        setDocErrors({ invoice: message, challan: "", general: "" });
+        documentsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (status === 409 && /^challan\b/i.test(message)) {
+        setDocErrors({ invoice: "", challan: message, general: "" });
+        documentsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
+      // PO closed or changed by someone else: go back so the list reloads it
+      if (status === 409 && /refresh|PO already/i.test(message)) {
+        alert(`${message}\n\nThe purchase order will be reloaded.`);
+        navigate(-1);
+        return;
+      }
+
+      alert(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -454,6 +636,13 @@ const ReceivedPurchaseStock = () => {
     },
     { good: 0, damaged: 0 },
   );
+
+  const invoiceComplete = !!billFile && !!invoiceNumber.trim();
+  const challanComplete = !!challanFile && !!challanNumber.trim();
+  const documentsReady =
+    (invoiceComplete || challanComplete) &&
+    !(billFile && !invoiceNumber.trim()) &&
+    !(challanFile && !challanNumber.trim());
 
   const qtyInputClass = (hasError) =>
     `input text-right tabular-nums ${hasError ? "!border-red-400 focus:!ring-red-300" : ""}`;
@@ -555,32 +744,10 @@ const ReceivedPurchaseStock = () => {
               <div className="card-header">
                 <h3 className="card-title">Delivery details</h3>
               </div>
-              <div
-                className={`card-body grid gap-4 ${
-                  shouldShowVehicleSelection ? "lg:grid-cols-3" : "lg:grid-cols-2"
-                }`}
-              >
-                <div>
-                  <label className="label">
-                    Invoice number <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <FileText className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                    <input
-                      type="text"
-                      className="input pl-9"
-                      value={invoiceNumber}
-                      onChange={(e) => setInvoiceNumber(e.target.value)}
-                      placeholder="Supplier's invoice number"
-                      maxLength={50}
-                      required
-                    />
-                  </div>
-                </div>
-
+              <div className="card-body space-y-4">
                 {/* Vehicle selection - only for specific warehouses */}
                 {shouldShowVehicleSelection && (
-                  <div className="relative" ref={vehicleSearchRef}>
+                  <div className="relative lg:max-w-md" ref={vehicleSearchRef}>
                     <label className="label">
                       Vehicle number <span className="text-red-500">*</span>
                     </label>
@@ -651,36 +818,51 @@ const ReceivedPurchaseStock = () => {
                   </div>
                 )}
 
-                <div>
-                  <label className="label">Bill / invoice document</label>
-                  {billFile ? (
-                    <div className="flex items-center gap-2 rounded-lg border border-ink-300 bg-ink-50 px-3 py-2">
-                      <Paperclip className="h-4 w-4 shrink-0 text-ink-500" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900">
-                        {billFile.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setBillFile(null)}
-                        aria-label="Remove file"
-                        className="rounded p-1 text-ink-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-ink-300 px-3 py-2 text-sm text-ink-600 transition-colors hover:border-brand-500 hover:bg-brand-50">
-                      <Upload className="h-4 w-4 shrink-0" />
-                      <span>Upload PDF or image</span>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        className="hidden"
-                        onChange={(e) => setBillFile(e.target.files[0] || null)}
-                      />
-                    </label>
+
+                <div ref={documentsRef}>
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                    <p className="text-sm font-semibold text-ink-900">
+                      Delivery documents <span className="text-red-500">*</span>
+                    </p>
+                    <p className="text-xs text-ink-500">
+                      Attach an invoice, a challan, or both. Each attached file needs its number.
+                    </p>
+                  </div>
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <DocumentGroup
+                      title="Invoice"
+                      icon={FileText}
+                      numberLabel="Invoice number"
+                      numberPlaceholder="Supplier's invoice number"
+                      number={invoiceNumber}
+                      onNumberChange={(v) => {
+                        setInvoiceNumber(v);
+                        clearDocError("invoice");
+                      }}
+                      file={billFile}
+                      onFileChange={pickDocFile("invoice", setBillFile)}
+                      error={docErrors.invoice}
+                    />
+                    <DocumentGroup
+                      title="Challan"
+                      icon={ScrollText}
+                      numberLabel="Challan number"
+                      numberPlaceholder="Delivery challan number"
+                      number={challanNumber}
+                      onNumberChange={(v) => {
+                        setChallanNumber(v);
+                        clearDocError("challan");
+                      }}
+                      file={challanFile}
+                      onFileChange={pickDocFile("challan", setChallanFile)}
+                      error={docErrors.challan}
+                    />
+                  </div>
+                  {docErrors.general && (
+                    <p className="mt-2 flex items-center gap-1 text-sm font-semibold text-red-600">
+                      <AlertCircle className="h-4 w-4 shrink-0" /> {docErrors.general}
+                    </p>
                   )}
-                  <p className="mt-1 text-xs text-ink-500">Max 10MB · one file for the whole delivery</p>
                 </div>
               </div>
             </div>
@@ -923,6 +1105,11 @@ const ReceivedPurchaseStock = () => {
                       </span>
                     </>
                   )}
+                  {!documentsReady && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                      <Paperclip className="h-4 w-4" /> Add an invoice or challan with its number
+                    </span>
+                  )}
                   {errorCount > 0 && (
                     <span className="inline-flex items-center gap-1 font-semibold text-red-600">
                       <AlertCircle className="h-4 w-4" /> {errorCount} row{errorCount !== 1 ? "s" : ""} need fixing
@@ -936,7 +1123,8 @@ const ReceivedPurchaseStock = () => {
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || !documentsReady}
+                    title={documentsReady ? undefined : "Attach an invoice or a challan with its number"}
                     className="btn-primary flex-1 sm:flex-none sm:px-6"
                   >
                     {isSubmitting ? (

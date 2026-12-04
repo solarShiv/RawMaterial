@@ -18,6 +18,7 @@ import {
   MdCancelPresentation,
   MdEmail,
   MdDriveFolderUpload,
+  MdLock,
 } from "react-icons/md";
 import { AiOutlineSync } from "react-icons/ai";
 import { FaCloudDownloadAlt } from "react-icons/fa";
@@ -1408,6 +1409,9 @@ const ShowPurchaseOrder = () => {
           displayGrandTotal: po.displayGrandTotal,
           // Set when this PO was created by a transfer — hides "Transfer Po"
           source_po_id: po.source_po_id ?? po.sourcePoId ?? null,
+          // Set when this PO has already been transferred to other warehouses
+          is_transfer: po.is_transfer === true || po.is_transfer === 1 || po.is_transfer === "true",
+          transferredTo: Array.isArray(po.transferredTo) ? po.transferredTo : [],
         }));
 
         // Fallback: also filter by item name on the client, in case the
@@ -1513,6 +1517,30 @@ const ShowPurchaseOrder = () => {
     return s !== "" && s !== "null" && s !== "undefined";
   };
 
+  // "Transferred" badge plus the POs this one was transferred into
+  const TransferInfo = ({ po, className = "" }) => {
+    if (!po?.is_transfer) return null;
+    const targets = po.transferredTo || [];
+    return (
+      <div className={`mt-1.5 ${className}`}>
+        <span className="badge bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20">
+          <HiSwitchHorizontal className="h-3.5 w-3.5" /> PO transferred
+        </span>
+        {targets.length > 0 && (
+          <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-ink-600">
+            {targets.map((t) => (
+              <li key={t.id} className="break-words" title={`${t.poNumber} · ${t.warehouseName} · ${getStatusLabel(t.status)}`}>
+                <span className="font-semibold text-ink-900">{t.poNumber}</span>
+                {t.warehouseName && <span> · {t.warehouseName}</span>}
+                {t.status && <span className="text-ink-400"> ({getStatusLabel(t.status)})</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  };
+
   // Secondary actions shown in the "More" menu
   const menuActions = (po) =>
     [
@@ -1520,12 +1548,9 @@ const ShowPurchaseOrder = () => {
       { key: "email", show: canSendEmail(po), label: "Email to Vendor", icon: <MdEmail />, onClick: () => handleSendEmail(po.id, po?.poNumber), disabled: emailLoading },
       {
         key: "transfer",
-        // Received / Partially Received POs can always be transferred (backend decides).
-        // Otherwise a PO that was itself created by a transfer cannot be transferred again.
-        show:
-          po?.status === "Received" ||
-          po?.status === "PartiallyReceived" ||
-          !hasSourcePo(po),
+        // Hidden when this PO was itself created by a transfer (source_po_id set)
+        // or has already been transferred (is_transfer); shown otherwise.
+        show: !hasSourcePo(po) && !po?.is_transfer,
         label: "Transfer Po",
         icon: <HiSwitchHorizontal />,
         onClick: () => navigate(`/transfer-purchase-order/${po.id}`),
@@ -1552,7 +1577,7 @@ const ShowPurchaseOrder = () => {
   };
 
   const RowButtons = ({ po, stretch = false }) => (
-    <div className={`flex items-center gap-1.5 ${stretch ? "" : "justify-end"}`}>
+    <div className={`flex flex-wrap items-center gap-1.5 ${stretch ? "" : "justify-end"}`}>
       <button
         onClick={() => handleDownload(po.id, po?.poNumber)}
         disabled={downloadLoading}
@@ -1712,11 +1737,21 @@ const ShowPurchaseOrder = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <div className="hidden lg:block overflow-x-auto">
-                <table className="table">
+              <div className="hidden xl:block">
+                <table className="table table-compact w-full table-fixed">
+                  <colgroup>
+                    <col className="w-10" />
+                    <col className="w-[15%]" />
+                    <col className="w-[17%]" />
+                    <col className="w-[17%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[14%]" />
+                    <col className="w-[19%]" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th className="w-12">#</th>
+                      <th>#</th>
                       <th>Purchase Order</th>
                       <th>Company</th>
                       <th>Vendor</th>
@@ -1731,11 +1766,11 @@ const ShowPurchaseOrder = () => {
                       <tr key={po.id} className={selectedOrder === po.id ? "!bg-brand-50" : ""}>
                         <td className="text-xs text-ink-400 tabular-nums">{(currentPage - 1) * itemsPerPage + index + 1}</td>
                         <td>
-                          <div className="font-semibold text-ink-950 whitespace-nowrap">{po?.poNumber || "N/A"}</div>
+                          <div className="break-all font-semibold text-ink-950">{po?.poNumber || "N/A"}</div>
                           <div className="text-xs text-ink-500">{formatDate(po?.poDate)}</div>
                         </td>
-                        <td className="min-w-[160px] max-w-[260px] break-words text-ink-700">{po?.companyName || "N/A"}</td>
-                        <td className="min-w-[160px] max-w-[260px] break-words font-medium text-ink-900">{po?.vendorName || "N/A"}</td>
+                        <td className="break-words text-ink-700">{po?.companyName || "N/A"}</td>
+                        <td className="break-words font-medium text-ink-900">{po?.vendorName || "N/A"}</td>
                         <td className="text-center">
                           <button
                             type="button"
@@ -1749,9 +1784,10 @@ const ShowPurchaseOrder = () => {
                             <HiChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                           </button>
                         </td>
-                        <td className="text-right font-semibold tabular-nums whitespace-nowrap text-ink-950">{poAmount(po)}</td>
+                        <td className="text-right font-semibold tabular-nums break-words text-ink-950">{poAmount(po)}</td>
                         <td>
-                          <span className={`badge whitespace-nowrap ${getStatusColor(po?.status)}`}>{getStatusLabel(po?.status)}</span>
+                          <span className={`badge ${getStatusColor(po?.status)}`}>{getStatusLabel(po?.status)}</span>
+                          <TransferInfo po={po} />
                         </td>
                         <td>
                           <RowButtons po={po} />
@@ -1763,19 +1799,21 @@ const ShowPurchaseOrder = () => {
               </div>
 
               {/* Mobile / tablet cards */}
-              <div className="grid gap-3 p-3 md:grid-cols-2 lg:hidden">
+              <div className="grid gap-3 p-3 md:grid-cols-2 xl:hidden">
                 {poListing.map((po) => (
                   <div
                     key={po.id}
-                    className={`rounded-xl border bg-white p-4 ${selectedOrder === po.id ? "border-brand-400 ring-2 ring-brand-400" : "border-ink-200"}`}
+                    className={`min-w-0 rounded-xl border bg-white p-4 ${selectedOrder === po.id ? "border-brand-400 ring-2 ring-brand-400" : "border-ink-200"}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-bold text-ink-950 break-words">{po?.poNumber || "N/A"}</div>
+                        <div className="font-bold text-ink-950 break-all">{po?.poNumber || "N/A"}</div>
                         <div className="text-xs text-ink-500">{formatDate(po?.poDate)}</div>
                       </div>
-                      <span className={`badge shrink-0 ${getStatusColor(po?.status)}`}>{getStatusLabel(po?.status)}</span>
+                      <span className={`badge shrink-0 max-w-[50%] text-right ${getStatusColor(po?.status)}`}>{getStatusLabel(po?.status)}</span>
                     </div>
+
+                    <TransferInfo po={po} />
 
                     <div className="mt-3 text-sm">
                       <div className="font-medium text-ink-900 break-words">{po?.vendorName || "N/A"}</div>
@@ -3152,6 +3190,15 @@ const ShowPurchaseOrder = () => {
                               <label className="block text-sm font-medium text-ink-700 mb-2">
                                 Unit <span className="text-red-500">*</span>
                               </label>
+                              {item.id && String(item.unit ?? "").trim() !== "" ? (
+                                <div
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50 px-4 py-2.5"
+                                  title="Unit comes from the item master and can't be changed here"
+                                >
+                                  <span className="truncate font-semibold text-ink-900">{item.unit}</span>
+                                  <MdLock className="h-4 w-4 shrink-0 text-ink-400" />
+                                </div>
+                              ) : (
                               <select
                                 value={item.unit}
                                 onChange={(e) =>
@@ -3177,6 +3224,7 @@ const ShowPurchaseOrder = () => {
                                   ))
                                 )}
                               </select>
+                              )}
                               {unitsLoading && (
                                 <p className="mt-1 text-xs text-ink-900">
                                   Loading units from database...

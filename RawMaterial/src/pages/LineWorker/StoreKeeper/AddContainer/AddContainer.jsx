@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import Api from "../../../../auth/Api";
-import { Box, CheckCircle2, AlertCircle, Plus, Search, RefreshCw, Warehouse } from "lucide-react";
+import { ArrowLeft, Box, AlertCircle, Plus, RefreshCw, Warehouse } from "lucide-react";
 import { getUserWarehouseId, containerListUrl, apiErrorText } from "../../../../utils/warehouse";
 
 const NO_WAREHOUSE_MSG = "No warehouse is assigned to your login. Please contact the admin.";
+const BACK_PATH = "/item-wise-container";
 
 // Accepts { data: [...] } or a bare array; containers may use id or _id
 const normalizeContainers = (payload) => {
@@ -14,18 +16,17 @@ const normalizeContainers = (payload) => {
 };
 
 const AddContainer = () => {
+  const navigate = useNavigate();
   const [warehouseId] = useState(getUserWarehouseId);
   const [warehouseName, setWarehouseName] = useState("");
   const [warehouseLoading, setWarehouseLoading] = useState(!!warehouseId);
   const [name, setName] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const [containers, setContainers] = useState([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
-  const [search, setSearch] = useState("");
 
   const fetchContainers = async () => {
     if (!warehouseId) {
@@ -55,6 +56,7 @@ const AddContainer = () => {
 
   useEffect(() => {
     fetchContainers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Login saves only the warehouse ID; look up its name to show on screen
@@ -82,10 +84,18 @@ const AddContainer = () => {
     ? "Loading…"
     : warehouseName || "Assigned warehouse";
 
+  const trimmed = name.trim();
+  const term = trimmed.toLowerCase();
+  const duplicate = !!term && containers.some((c) => c.name.trim().toLowerCase() === term);
+  // While typing, the list narrows to similar names so duplicates are easy to spot
+  const visibleContainers = term
+    ? containers.filter((c) => c.name.toLowerCase().includes(term))
+    : containers;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!name.trim()) {
+    if (!trimmed) {
       setError("Container name is required");
       return;
     }
@@ -93,72 +103,75 @@ const AddContainer = () => {
       setError(NO_WAREHOUSE_MSG);
       return;
     }
+    if (duplicate) {
+      setError(`A container named "${trimmed}" already exists in this warehouse`);
+      return;
+    }
 
-    setLoading(true);
+    setSaving(true);
     setError("");
-    setMessage("");
 
     try {
-      const response = await Api.post("/common/container", {
-        name: name.trim(),
-        warehouseId,
-      });
+      const response = await Api.post("/common/container", { name: trimmed, warehouseId });
       if (response.data?.success === false) {
         setError(response.data?.message || "Failed to add container");
-      } else {
-        setMessage(`Container "${name.trim()}" added to ${warehouseName || "your warehouse"}!`);
-        setName("");
-        fetchContainers();
+        return;
       }
+      const created = response.data?.data;
+      // Go to Item Wise Container with the new container pre-selected
+      navigate(BACK_PATH, {
+        state: {
+          message: `Container "${trimmed}" added to ${warehouseName || "your warehouse"}`,
+          newContainerId: created?.id ?? created?._id ?? null,
+          newContainerName: trimmed,
+        },
+      });
     } catch (err) {
       setError(apiErrorText(err, "Failed to add container. Please try again."));
       console.error("Error adding container:", err);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  const term = search.trim().toLowerCase();
-  const visibleContainers = term
-    ? containers.filter((c) => c.name.toLowerCase().includes(term))
-    : containers;
-
   return (
     <div className="p-4 sm:p-6">
-      <div className="mx-auto max-w-lg space-y-5">
-        <form onSubmit={handleSubmit} className="card">
+      <div className="mx-auto max-w-2xl space-y-4">
+        <Link
+          to={BACK_PATH}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-600 hover:text-ink-950"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to Item Wise Container
+        </Link>
+
+        <form onSubmit={handleSubmit} className="card overflow-hidden">
           <div className="card-header">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-950 text-brand-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-ink-950 text-brand-400">
                 <Box className="h-5 w-5" />
               </span>
-              <h2 className="card-title">New container</h2>
+              <div>
+                <h2 className="card-title">Add Container</h2>
+                <p className="card-subtitle">Create a storage container in your warehouse</p>
+              </div>
             </div>
+            <span
+              title="Containers are created in your assigned warehouse"
+              className={`inline-flex items-center gap-1.5 self-start rounded-lg border px-3 py-1.5 text-xs font-semibold sm:self-auto ${
+                warehouseId
+                  ? "border-ink-300 bg-ink-50 text-ink-800"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              <Warehouse className="h-3.5 w-3.5" />
+              {warehouseLabel}
+            </span>
           </div>
 
           <div className="card-body space-y-4">
-            {/* Read-only: containers are created in the logged-in user's warehouse */}
             <div>
-              <label htmlFor="container-warehouse" className="label">
-                Warehouse
-              </label>
-              <div className="relative">
-                <Warehouse className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input
-                  id="container-warehouse"
-                  type="text"
-                  value={warehouseLabel}
-                  readOnly
-                  disabled
-                  title="Containers are created in your assigned warehouse"
-                  className={`input pl-9 disabled:cursor-not-allowed ${!warehouseId ? "text-red-600" : ""}`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="container-name" className="label">
-                Container name <span className="text-red-500">*</span>
+              <label htmlFor="container-name" className="label label-required">
+                Container name
               </label>
               <input
                 type="text"
@@ -168,43 +181,55 @@ const AddContainer = () => {
                   setName(e.target.value);
                   if (error) setError("");
                 }}
-                className="input"
-                placeholder="Enter container name"
-                disabled={loading}
+                className={`input h-11 text-base ${duplicate || error ? "input-error" : ""}`}
+                placeholder="e.g. Rack A-01"
+                disabled={saving || !warehouseId}
                 autoFocus
               />
+              {duplicate ? (
+                <p className="error-text">This name is already used in this warehouse.</p>
+              ) : (
+                <p className="help-text">Use a short, unique name your team will recognise on the shelf.</p>
+              )}
             </div>
 
-            {error && (
+            {error && !duplicate && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
               </div>
             )}
+          </div>
 
-            {message && (
-              <div className="flex items-start gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {message}
-              </div>
-            )}
-
-            <button type="submit" disabled={loading} className="btn-primary w-full">
-              {loading ? (
+          <div className="card-footer sm:justify-end">
+            <Link to={BACK_PATH} className="btn-outline">
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={saving || !warehouseId || !trimmed || duplicate}
+              className="btn-primary"
+            >
+              {saving ? (
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" />
               ) : (
                 <Plus className="h-4 w-4" />
               )}
-              {loading ? "Adding…" : "Add Container"}
+              {saving ? "Adding…" : "Add Container"}
             </button>
           </div>
         </form>
 
-        {/* Existing containers */}
-        <div className="card overflow-hidden">
+        {/* Existing containers in this warehouse */}
+        <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Containers</h2>
-              <p className="text-xs text-ink-500">
-                {containers.length} total{warehouseId ? ` in ${warehouseLabel}` : ""}
+              <h3 className="card-title">
+                {term ? "Similar containers" : "Existing containers"}
+              </h3>
+              <p className="card-subtitle">
+                {term
+                  ? `${visibleContainers.length} of ${containers.length} match "${trimmed}"`
+                  : `${containers.length} in ${warehouseLabel}`}
               </p>
             </div>
             <button
@@ -212,45 +237,49 @@ const AddContainer = () => {
               onClick={fetchContainers}
               disabled={listLoading}
               aria-label="Refresh"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-ink-300 text-ink-700 hover:bg-ink-100 disabled:opacity-50"
+              title="Refresh"
+              className="icon-btn self-start border border-ink-300 sm:self-auto"
             >
               <RefreshCw className={`h-4 w-4 ${listLoading ? "animate-spin" : ""}`} />
             </button>
           </div>
 
-          {containers.length > 0 && (
-            <div className="border-b border-ink-200 p-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search containers…"
-                  className="input pl-9"
-                />
+          <div className="card-body">
+            {listLoading && containers.length === 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <span key={i} className="h-8 w-24 animate-pulse rounded-lg bg-ink-100" />
+                ))}
               </div>
-            </div>
-          )}
-
-          {listLoading && containers.length === 0 ? (
-            <div className="py-10 text-center text-sm text-ink-500">Loading containers…</div>
-          ) : listError ? (
-            <div className="py-10 text-center text-sm font-medium text-red-600">{listError}</div>
-          ) : visibleContainers.length === 0 ? (
-            <div className="py-10 text-center text-sm text-ink-500">
-              {containers.length === 0 ? "No containers added yet" : "No matching containers"}
-            </div>
-          ) : (
-            <ul className="max-h-96 divide-y divide-ink-200 overflow-y-auto">
-              {visibleContainers.map((c, i) => (
-                <li key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="w-6 text-xs tabular-nums text-ink-400">{i + 1}</span>
-                  <span className="font-medium text-ink-950">{c.name}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+            ) : listError ? (
+              <p className="py-6 text-center text-sm font-medium text-red-600">{listError}</p>
+            ) : visibleContainers.length === 0 ? (
+              <p className="py-6 text-center text-sm text-ink-500">
+                {containers.length === 0
+                  ? "No containers yet — this will be the first one."
+                  : "No similar names. Good to go."}
+              </p>
+            ) : (
+              <div className="flex max-h-72 flex-wrap gap-2 overflow-y-auto">
+                {visibleContainers.map((c) => {
+                  const exact = c.name.trim().toLowerCase() === term;
+                  return (
+                    <span
+                      key={c.id}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                        exact
+                          ? "border-red-300 bg-red-50 text-red-800"
+                          : "border-ink-200 bg-ink-50 text-ink-900"
+                      }`}
+                    >
+                      <Box className="h-3.5 w-3.5 text-ink-400" />
+                      {c.name}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

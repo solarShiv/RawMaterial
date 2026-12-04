@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   History,
   Loader2,
+  Lock,
   PackageSearch,
   Pencil,
   Percent,
@@ -93,6 +94,7 @@ const CreatePurchaseOrder = () => {
       hsnCode: "",
       modelNumber: "",
       selectedUnit: "",
+      itemUnit: "",
       rate: "",
       quantity: "",
       gstRate: "",
@@ -403,7 +405,8 @@ const CreatePurchaseOrder = () => {
           selectedItem: foundItem?.id || "",
           hsnCode: hsnCode,
           modelNumber: foundItem?.modelNumber || item.modelNumber || "",
-          selectedUnit: foundItem?.unit || item.unit || "",
+          selectedUnit: toStr(foundItem?.unit).trim() || item.unit || "",
+          itemUnit: toStr(foundItem?.unit).trim(),
           rate: rate.toString(),
           quantity: quantity.toString(),
           gstRate: itemGstRate.toString(),
@@ -463,6 +466,7 @@ const CreatePurchaseOrder = () => {
         hsnCode: "",
         modelNumber: "",
         selectedUnit: "",
+        itemUnit: "",
         rate: "",
         quantity: "",
         gstRate: "",
@@ -605,6 +609,7 @@ const CreatePurchaseOrder = () => {
               hsnCode: "",
               modelNumber: "",
               selectedUnit: "",
+              itemUnit: "",
               rate: "",
               itemDetail: "",
             };
@@ -655,7 +660,8 @@ const CreatePurchaseOrder = () => {
               selectedItem: itemId,
               hsnCode: hasHsnCode ? hsnCode : "",
               modelNumber: selectedItemData.modelNumber || "",
-              selectedUnit: "",
+              selectedUnit: toStr(selectedItemData.unit).trim(),
+              itemUnit: toStr(selectedItemData.unit).trim(),
               rate: initialRate,
               itemDetail: selectedItemData.itemDetail || "",
             };
@@ -696,7 +702,7 @@ const CreatePurchaseOrder = () => {
               prevItemDetails.map((item) => {
                 if (item.id === id) {
                   const apiUnit = detailedItem.unit;
-                  let newUnit = "";
+                  let newUnit = item.itemUnit || "";
 
                   if (
                     apiUnit !== undefined &&
@@ -725,6 +731,7 @@ const CreatePurchaseOrder = () => {
                   const updatedItem = {
                     ...item,
                     selectedUnit: newUnit,
+                    itemUnit: newUnit,
                     itemDetail: newDescription,
                     hsnCode: newHsnCode,
                   };
@@ -766,6 +773,7 @@ const CreatePurchaseOrder = () => {
               ...item,
               selectedItem: itemId,
               selectedUnit: "",
+              itemUnit: "",
               hsnCode: "",
             };
           }
@@ -1110,6 +1118,7 @@ const CreatePurchaseOrder = () => {
               hsnCode: resolvedHsn,
               modelNumber: resolvedModel,
               selectedUnit: resolvedUnit,
+              itemUnit: resolvedUnit.trim(),
               rate: resolvedRate,
               itemDetail: resolvedDetail,
               ...(isItemWiseGST ? { gstRate: resolvedGstRate } : {}),
@@ -1185,13 +1194,15 @@ const CreatePurchaseOrder = () => {
         const amount = quantity * rate;
 
         const hsnCode = item.hsnCode ? String(item.hsnCode) : '';
+        const masterUnit = toStr(itemList.find((i) => String(i.id) === String(item.id))?.unit).trim();
 
         const newItem = {
           id: index + 1,
           selectedItem: item.id || '',
           hsnCode: hsnCode,
           modelNumber: item.modelNumber || '',
-          selectedUnit: item.unit || '',
+          selectedUnit: masterUnit || item.unit || '',
+          itemUnit: masterUnit,
           rate: toStr(item.rate ?? ''),
           quantity: toStr(item.quantity ?? ''),
           gstRate: toStr(item.gstRate ?? ''),
@@ -1457,6 +1468,7 @@ const CreatePurchaseOrder = () => {
         hsnCode: "",
         modelNumber: "",
         selectedUnit: "",
+        itemUnit: "",
         rate: "",
         quantity: "",
         gstRate: "",
@@ -1864,6 +1876,15 @@ const CreatePurchaseOrder = () => {
                             Unit
                             {loadingItems[item.id] && <Spinner />}
                           </label>
+                          {item.selectedItem && toStr(item.itemUnit).trim() !== "" ? (
+                            <div
+                              className="flex h-[38px] items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50 px-3"
+                              title="Unit comes from the item master and can't be changed here"
+                            >
+                              <span className="truncate text-sm font-semibold text-ink-900">{item.itemUnit}</span>
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+                            </div>
+                          ) : (
                           <select
                             value={item.selectedUnit}
                             onChange={(e) => updateItemDetail(item.id, "selectedUnit", e.target.value)}
@@ -1883,6 +1904,7 @@ const CreatePurchaseOrder = () => {
                               ))
                             )}
                           </select>
+                          )}
                         </div>
 
                         {/* HSN */}

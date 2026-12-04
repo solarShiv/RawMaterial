@@ -19,6 +19,7 @@ import {
   IndianRupee,
   Inbox,
   ExternalLink,
+  ScrollText,
 } from "lucide-react";
 import Api from "../../../../auth/Api";
 
@@ -178,6 +179,13 @@ const ReceiptCard = ({ r }) => {
   const item = r.item || {};
   const po = r.purchaseOrder || {};
   const bill = fileUrl(r.billFileUrl);
+  const challan = fileUrl(r.challanFileUrl);
+  const docNumbers = [
+    r.invoiceNumber && `Inv ${r.invoiceNumber}`,
+    r.challanNumber && `Challan ${r.challanNumber}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const currency = po.currency || "INR";
   const value = item.rate != null && item.receivedQty != null ? item.rate * item.receivedQty : null;
   const ordered = Number(item.orderedQty) || 0;
@@ -280,7 +288,7 @@ const ReceiptCard = ({ r }) => {
             </span>
           )}
         </Meta>
-        <Meta icon={Truck} label="Invoice / Vehicle" primary={r.invoiceNumber} secondary={r.vehicleNumber} />
+        <Meta icon={Truck} label="Documents / Vehicle" primary={docNumbers} secondary={r.vehicleNumber} />
         <Meta
           icon={CalendarDays}
           label="Received"
@@ -320,18 +328,27 @@ const ReceiptCard = ({ r }) => {
               "{r.remarks}"
             </span>
           )}
-          {bill ? (
+          {bill && (
             <a
               href={bill}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink-900 hover:bg-ink-100"
             >
-              <FileText className="h-4 w-4" /> View bill <ExternalLink className="h-3 w-3 text-ink-400" />
+              <FileText className="h-4 w-4" /> View invoice <ExternalLink className="h-3 w-3 text-ink-400" />
             </a>
-          ) : (
-            <span className="text-xs text-ink-400">No bill uploaded</span>
           )}
+          {challan && (
+            <a
+              href={challan}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink-900 hover:bg-ink-100"
+            >
+              <ScrollText className="h-4 w-4" /> View challan <ExternalLink className="h-3 w-3 text-ink-400" />
+            </a>
+          )}
+          {!bill && !challan && <span className="text-xs text-ink-400">No document uploaded</span>}
         </div>
       </div>
     </article>

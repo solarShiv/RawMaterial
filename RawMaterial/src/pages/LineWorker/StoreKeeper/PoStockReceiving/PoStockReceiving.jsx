@@ -12,6 +12,7 @@ import {
   FileText,
   ClipboardList,
   RefreshCw,
+  ArrowLeftRight,
 } from "lucide-react";
 
 const STATUS_TABS = [
@@ -26,30 +27,6 @@ const getStatusLabel = (status) =>
     PartiallyReceived: "Partially received",
     FullyReceived: "Fully received",
   }[status] || status || "N/A");
-
-const getStatusBadgeClass = (status) => {
-  switch (status) {
-    case "PartiallyReceived":
-      return "badge-yellow";
-    case "FullyReceived":
-      return "badge-green";
-    default:
-      return "badge-gray";
-  }
-};
-
-const getApprovalBadgeClass = (status) => {
-  switch (status) {
-    case "Pending":
-      return "badge-yellow";
-    case "Approved":
-      return "badge-green";
-    case "Rejected":
-      return "badge-red";
-    default:
-      return "badge-gray";
-  }
-};
 
 const toText = (value) => (value == null ? "" : String(value)).toLowerCase();
 
@@ -70,10 +47,36 @@ const getPoTotals = (po) =>
     { ordered: 0, received: 0, pending: 0 }
   );
 
+// A transferred PO is received in the warehouses it was moved to, not here
+const isTransferred = (po) => po?.is_transfer === true || po?.is_transfer === 1 || po?.is_transfer === "true";
+
+const TransferInfo = ({ po }) => {
+  if (!isTransferred(po)) return null;
+  const targets = Array.isArray(po.transferredTo) ? po.transferredTo : [];
+  return (
+    <div className="min-w-0 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-left">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700">
+        <ArrowLeftRight className="h-3.5 w-3.5" /> PO transferred
+      </div>
+      {targets.length > 0 && (
+        <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-ink-600">
+          {targets.map((t) => (
+            <li key={t.id} className="break-words">
+              <span className="font-semibold text-ink-900">{t.poNumber}</span>
+              {t.warehouseName && <span> · {t.warehouseName}</span>}
+              {t.status && <span className="text-ink-400"> ({getStatusLabel(t.status)})</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 const ProgressBar = ({ received, ordered }) => {
   const percent = ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0;
   return (
-    <div className="min-w-[120px]">
+    <div className="w-full min-w-0">
       <div className="mb-1 flex items-center justify-between text-xs tabular-nums">
         <span className="font-medium text-ink-800">
           {received} / {ordered}
@@ -273,23 +276,32 @@ const PoStockReceiving = () => {
   ];
 
   const ItemsTable = ({ items }) => (
-    <div className="overflow-x-auto rounded-lg border border-ink-200 bg-white">
-      <table className="min-w-full text-sm">
+    <div className="overflow-hidden rounded-lg border border-ink-200 bg-white">
+      <table className="w-full table-fixed text-sm">
+        <colgroup>
+          <col className="w-[40%]" />
+          <col className="w-[11%]" />
+          <col className="w-[13%]" />
+          <col className="w-[8%]" />
+          <col className="w-[9%]" />
+          <col className="w-[10%]" />
+          <col className="w-[9%]" />
+        </colgroup>
         <thead className="bg-ink-50 text-left text-xs font-semibold uppercase tracking-wider text-ink-500">
           <tr>
-            <th className="px-4 py-2">Item</th>
-            <th className="px-4 py-2">HSN</th>
-            <th className="px-4 py-2">Model</th>
-            <th className="px-4 py-2">Unit</th>
-            <th className="px-4 py-2 text-right">Ordered</th>
-            <th className="px-4 py-2 text-right">Received</th>
-            <th className="px-4 py-2 text-right">Pending</th>
+            <th className="px-3 py-2">Item</th>
+            <th className="px-3 py-2">HSN</th>
+            <th className="px-3 py-2">Model</th>
+            <th className="px-3 py-2">Unit</th>
+            <th className="px-3 py-2 text-right">Ordered</th>
+            <th className="px-3 py-2 text-right">Received</th>
+            <th className="px-3 py-2 text-right">Pending</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item) => (
             <tr key={item.id} className="border-t border-ink-100">
-              <td className="px-4 py-2 align-top min-w-[16rem] max-w-md">
+              <td className="px-3 py-2 align-top break-words">
                 <div className="font-medium text-ink-900">{item.itemName}</div>
                 {getItemDescription(item) ? (
                   <div className="mt-0.5 whitespace-pre-line break-words text-xs leading-relaxed text-ink-500">
@@ -299,12 +311,12 @@ const PoStockReceiving = () => {
                   <div className="mt-0.5 text-xs italic text-ink-400">Description not available</div>
                 )}
               </td>
-              <td className="px-4 py-2 text-ink-600">{item.hsnCode || "—"}</td>
-              <td className="px-4 py-2 text-ink-600">{item.modelNumber || "—"}</td>
-              <td className="px-4 py-2 text-ink-600">{item.unit || "—"}</td>
-              <td className="px-4 py-2 text-right font-semibold tabular-nums text-ink-900">{item.quantity}</td>
-              <td className="px-4 py-2 text-right font-semibold tabular-nums text-green-700">{item.receivedQty}</td>
-              <td className="px-4 py-2 text-right font-semibold tabular-nums text-orange-600">{item.pendingQty}</td>
+              <td className="px-3 break-words align-top py-2 text-ink-600">{item.hsnCode || "—"}</td>
+              <td className="px-3 break-words align-top py-2 text-ink-600">{item.modelNumber || "—"}</td>
+              <td className="px-3 break-words align-top py-2 text-ink-600">{item.unit || "—"}</td>
+              <td className="px-3 align-top py-2 text-right font-semibold tabular-nums text-ink-900">{item.quantity}</td>
+              <td className="px-3 align-top py-2 text-right font-semibold tabular-nums text-green-700">{item.receivedQty}</td>
+              <td className="px-3 align-top py-2 text-right font-semibold tabular-nums text-orange-600">{item.pendingQty}</td>
             </tr>
           ))}
         </tbody>
@@ -481,17 +493,23 @@ const PoStockReceiving = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <div className="hidden overflow-x-auto lg:block">
-                <table className="table">
+              <div className="hidden xl:block">
+                <table className="table table-compact w-full table-fixed">
+                  <colgroup>
+                    <col className="w-10" />
+                    <col className="w-[19%]" />
+                    <col className="w-[23%]" />
+                    <col className="w-[21%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[22%]" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th className="w-10" />
-                      <th>Purchase Order</th>
+                      <th />
+                      <th className="!whitespace-normal">Purchase Order</th>
                       <th>Vendor</th>
                       <th>Company</th>
-                      <th>Status</th>
                       <th>Received</th>
-                      <th className="!text-right">Pending</th>
                       <th className="!text-right">Action</th>
                     </tr>
                   </thead>
@@ -516,46 +534,35 @@ const PoStockReceiving = () => {
                               </button>
                             </td>
                             <td>
-                              <div className="whitespace-nowrap font-semibold text-ink-950">{po.poNumber}</div>
+                              <div className="break-all font-semibold text-ink-950">{po.poNumber}</div>
                               <div className="text-xs text-ink-500">{po.items?.length ?? 0} item(s)</div>
                             </td>
-                            <td className="min-w-[160px] max-w-[260px] break-words font-medium text-ink-900">
+                            <td className="break-words font-medium text-ink-900">
                               {po.vendorName || "N/A"}
                             </td>
-                            <td className="min-w-[160px] max-w-[260px] break-words font-medium text-ink-800">
+                            <td className="break-words font-medium text-ink-800">
                               {po.companyName || "N/A"}
-                            </td>
-                            <td>
-                              <div className="flex flex-col items-start gap-1">
-                                <span className={`whitespace-nowrap ${getStatusBadgeClass(po.status)}`}>
-                                  {getStatusLabel(po.status)}
-                                </span>
-                                {po.approvalStatus && po.approvalStatus !== "Approved" && (
-                                  <span className={`whitespace-nowrap ${getApprovalBadgeClass(po.approvalStatus)}`}>
-                                    Approval: {po.approvalStatus}
-                                  </span>
-                                )}
-                              </div>
                             </td>
                             <td>
                               <ProgressBar received={totals.received} ordered={totals.ordered} />
                             </td>
-                            <td className="text-right font-semibold tabular-nums text-orange-600">
-                              {totals.pending}
-                            </td>
                             <td className="text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleReceiveStock(po)}
-                                className="btn-primary whitespace-nowrap px-3 py-1.5"
-                              >
-                                <PackageCheck className="h-4 w-4" /> Receive
-                              </button>
+                              {isTransferred(po) ? (
+                                <TransferInfo po={po} />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReceiveStock(po)}
+                                  className="btn-primary whitespace-nowrap px-3 py-1.5"
+                                >
+                                  <PackageCheck className="h-4 w-4" /> Receive
+                                </button>
+                              )}
                             </td>
                           </tr>
                           {expanded && (
                             <tr className="hover:!bg-transparent">
-                              <td colSpan={8} className="bg-ink-50 !py-4">
+                              <td colSpan={6} className="bg-ink-50 !py-4">
                                 <ItemsTable items={po.items || []} />
                               </td>
                             </tr>
@@ -568,20 +575,15 @@ const PoStockReceiving = () => {
               </div>
 
               {/* Mobile / tablet cards */}
-              <div className="grid gap-3 p-3 md:grid-cols-2 lg:hidden">
+              <div className="grid gap-3 p-3 md:grid-cols-2 xl:hidden">
                 {currentItems.map((po) => {
                   const totals = getPoTotals(po);
                   const expanded = expandedRows.has(po.id);
                   return (
-                    <div key={po.id} className="rounded-xl border border-ink-200 bg-white p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="break-words font-bold text-ink-950">{po.poNumber}</div>
-                          <div className="text-xs text-ink-500">{po.items?.length ?? 0} item(s)</div>
-                        </div>
-                        <span className={`shrink-0 ${getStatusBadgeClass(po.status)}`}>
-                          {getStatusLabel(po.status)}
-                        </span>
+                    <div key={po.id} className="min-w-0 rounded-xl border border-ink-200 bg-white p-4">
+                      <div className="min-w-0">
+                        <div className="break-all font-bold text-ink-950">{po.poNumber}</div>
+                        <div className="text-xs text-ink-500">{po.items?.length ?? 0} item(s)</div>
                       </div>
 
                       <div className="mt-3 text-sm">
@@ -591,10 +593,6 @@ const PoStockReceiving = () => {
 
                       <div className="mt-3 rounded-lg bg-ink-50 px-3 py-2">
                         <ProgressBar received={totals.received} ordered={totals.ordered} />
-                        <div className="mt-1.5 text-xs text-ink-500">
-                          Pending:{" "}
-                          <span className="font-semibold tabular-nums text-orange-600">{totals.pending}</span>
-                        </div>
                       </div>
 
                       {expanded && (
@@ -624,13 +622,21 @@ const PoStockReceiving = () => {
                         </div>
                       )}
 
+                      {isTransferred(po) && (
+                        <div className="mt-3">
+                          <TransferInfo po={po} />
+                        </div>
+                      )}
+
                       <div className="mt-3 flex gap-2">
                         <button type="button" onClick={() => toggleRowExpand(po.id)} className="btn-outline flex-1">
                           {expanded ? "Hide items" : "View items"}
                         </button>
-                        <button type="button" onClick={() => handleReceiveStock(po)} className="btn-primary flex-1">
-                          <PackageCheck className="h-4 w-4" /> Receive
-                        </button>
+                        {!isTransferred(po) && (
+                          <button type="button" onClick={() => handleReceiveStock(po)} className="btn-primary flex-1">
+                            <PackageCheck className="h-4 w-4" /> Receive
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
