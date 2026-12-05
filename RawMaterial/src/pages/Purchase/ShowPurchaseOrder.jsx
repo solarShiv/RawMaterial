@@ -1018,12 +1018,15 @@ const ShowPurchaseOrder = () => {
       }
     }
 
+    // Resolve the id from the selected name so the two can never disagree
+    const selectedWarehouse = warehouseList.find((w) => w.name === formData.warehouseName);
+
     const submitData = {
       ...formData,
       vendorId: formData.vendorId,
       vendorName: formData.vendorName || "",
-      warehouseId: formData.warehouseId,
-      warehouseName: formData.warehouseName,
+      warehouseId: selectedWarehouse?.id || formData.warehouseId,
+      warehouseName: selectedWarehouse?.name || formData.warehouseName,
       // items already have id (master ID) and source.
       // serial_no follows the current row order: unchanged items keep their number,
       // and removing a row closes the gap (1,2,3 -> remove 2 -> 1,2).
@@ -1036,7 +1039,7 @@ const ShowPurchaseOrder = () => {
     setUpdateLoading(true);
     try {
       const response = await Api.put(
-        `/purchase/purchase-orders/update/${selectedOrder}`,
+        `/v2/purchase/purchase-orders/${selectedOrder}`,
         submitData,
       );
 
@@ -1548,9 +1551,14 @@ const ShowPurchaseOrder = () => {
       { key: "email", show: canSendEmail(po), label: "Email to Vendor", icon: <MdEmail />, onClick: () => handleSendEmail(po.id, po?.poNumber), disabled: emailLoading },
       {
         key: "transfer",
-        // Hidden when this PO was itself created by a transfer (source_po_id set)
-        // or has already been transferred (is_transfer); shown otherwise.
-        show: !hasSourcePo(po) && !po?.is_transfer,
+        // Received / Partially Received POs can always be transferred (backend decides).
+        // Otherwise a PO that was itself created by a transfer cannot be transferred again.
+        // A PO that is already transferred (is_transfer) is not offered again.
+        show:
+          !po?.is_transfer &&
+          (po?.status === "Received" ||
+            po?.status === "PartiallyReceived" ||
+            !hasSourcePo(po)),
         label: "Transfer Po",
         icon: <HiSwitchHorizontal />,
         onClick: () => navigate(`/transfer-purchase-order/${po.id}`),
@@ -2759,7 +2767,15 @@ const ShowPurchaseOrder = () => {
                         <select
                           name="warehouseName"
                           value={formData.warehouseName}
-                          onChange={handleInputChange}
+                          onChange={(e) => {
+                            // Keep name and id together so the update sends the new warehouse
+                            const picked = warehouseList.find((w) => w.label === e.target.value);
+                            setFormData((prev) => ({
+                              ...prev,
+                              warehouseName: picked?.name || "",
+                              warehouseId: picked?.id || "",
+                            }));
+                          }}
                           className="w-full px-4 py-2.5 border border-ink-300 rounded-lg focus:ring-2 focus:ring-brand-400 focus:border-brand-500 transition-all duration-200"
                           required
                         >
