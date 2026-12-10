@@ -11,6 +11,8 @@ import { FaBars } from "react-icons/fa";
 import SideMenubar from "../../components/SidebarMenu/SideMenubar";
 import { getPageTitle, getInitials } from "../../components/SidebarMenu/menuConfig";
 import { useUser } from "../../Context/UserContext";
+import NotificationBell from "../../components/Notifications/NotificationBell";
+import { PO_APPROVER_ROLES } from "../../components/Notifications/poNotifications";
 
 const COLLAPSE_KEY = "sidebarCollapsed";
 
@@ -71,6 +73,7 @@ const Layout = () => {
 
           {user && (
             <div className="ml-auto flex items-center gap-3">
+              {PO_APPROVER_ROLES.includes(user.role) && <NotificationBell />}
               <div className="hidden sm:block text-right leading-tight">
                 <div className="text-sm font-semibold text-ink-900">{user.name || user.email}</div>
                 <div className="text-xs text-ink-500 capitalize">{roleLabel}</div>

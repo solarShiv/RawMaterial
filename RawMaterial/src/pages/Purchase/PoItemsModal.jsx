@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from "react";
-import { HiX, HiCube, HiTruck, HiUser, HiCalendar } from "react-icons/hi";
+import React, { useEffect, useMemo, useState } from "react";
+import { HiX, HiCube, HiTruck, HiUser, HiCalendar, HiSearch } from "react-icons/hi";
 
 const fmtQty = (n) =>
   (Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
@@ -66,7 +66,7 @@ const StatTile = ({ label, value, sub, tone = "text-ink-950" }) => (
 
 /**
  * Items of one purchase order with what has been received against each.
- * rows: [{ id, itemName, unit, quantity, receivedQty, goodQty, damagedQty, receivedDate, vehicleNumber, receivedBy }]
+ * rows (sorted by serialNo): [{ id, serialNo, itemName, itemDetail, unit, quantity, receivedQty, goodQty, damagedQty, receivedDate, vehicleNumber, receivedBy }]
  */
 const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel }) => {
   // Esc closes; page behind doesn't scroll while open
@@ -88,6 +88,19 @@ const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel 
     const progress = rows.length ? Math.round(rows.reduce((a, r) => a + pct(r), 0) / rows.length) : 0;
     return { fully, pending, damaged, progress };
   }, [rows]);
+
+  // Search by item name, serial no or description. `seq` keeps each item's position in the
+  // full list so the # column doesn't renumber while filtering.
+  const [query, setQuery] = useState("");
+  const visible = useMemo(() => {
+    const indexed = rows.map((row, i) => ({ row, seq: i + 1 }));
+    const q = query.trim().toLowerCase();
+    if (!q) return indexed;
+    return indexed.filter(({ row }) =>
+      [row.itemName, row.itemDetail, row.serialNo != null ? String(row.serialNo) : ""]
+        .some((v) => (v || "").toLowerCase().includes(q))
+    );
+  }, [rows, query]);
 
   return (
     <div
@@ -127,6 +140,43 @@ const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel 
           >
             <HiX className="h-5 w-5" />
           </button>
+        </div>
+
+        {/* Search (stays visible while the list scrolls) */}
+        <div className="flex items-center gap-3 border-b border-ink-200 px-4 py-2.5 sm:px-6">
+          <div className="relative flex-1">
+            <HiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // First Esc clears the search; the next one closes the popup
+                if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+              placeholder="Search by item name, serial no or description..."
+              className="input h-9 w-full pl-9 pr-9 text-sm"
+              aria-label="Search items"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-400 hover:bg-ink-100 hover:text-ink-900"
+                aria-label="Clear search"
+              >
+                <HiX className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {query.trim() && (
+            <span className="shrink-0 text-xs text-ink-500 tabular-nums">
+              {visible.length} of {rows.length}
+            </span>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -183,13 +233,23 @@ const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel 
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {rows.map((row, i) => {
+                {visible.map(({ row, seq }) => {
                   const state = itemState(row);
                   return (
-                    <tr key={row.id || i} className="align-top transition hover:bg-ink-50/70">
-                      <td className="px-4 py-3.5 text-xs font-medium text-ink-400 tabular-nums">{i + 1}</td>
+                    <tr key={row.id || seq} className="align-top transition hover:bg-ink-50/70">
+                      <td className="px-4 py-3.5 text-xs font-medium text-ink-400 tabular-nums">{seq}</td>
                       <td className="px-3 py-3.5">
                         <p className="break-words font-semibold leading-snug text-ink-950">{row.itemName}</p>
+                        {row.serialNo != null && (
+                          <span className="mt-1 inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-ink-800 ring-1 ring-inset ring-brand-200 tabular-nums">
+                            Serial No: {row.serialNo}
+                          </span>
+                        )}
+                        {row.itemDetail && (
+                          <p className="mt-1 whitespace-pre-line break-words text-xs leading-snug text-ink-600">
+                            {row.itemDetail}
+                          </p>
+                        )}
                         {row.unit && <p className="mt-0.5 text-[11px] text-ink-500">Unit: {row.unit}</p>}
                       </td>
                       <td className="px-3 py-3.5 text-right font-medium tabular-nums text-ink-900">
@@ -227,17 +287,27 @@ const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel 
 
           {/* Mobile cards */}
           <div className="space-y-3 p-4 md:hidden">
-            {rows.map((row, i) => {
+            {visible.map(({ row, seq }) => {
               const state = itemState(row);
               return (
-                <div key={row.id || i} className="rounded-xl border border-ink-200 bg-white p-4 shadow-sm">
+                <div key={row.id || seq} className="rounded-xl border border-ink-200 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0 break-words text-sm font-semibold leading-snug text-ink-950">
-                      <span className="mr-1.5 text-ink-400">{i + 1}.</span>
+                      <span className="mr-1.5 text-ink-400">{seq}.</span>
                       {row.itemName}
+                      {row.serialNo != null && (
+                        <span className="mt-1 block w-fit rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-ink-800 ring-1 ring-inset ring-brand-200 tabular-nums">
+                          Serial No: {row.serialNo}
+                        </span>
+                      )}
                     </p>
                     <StateChip state={state} />
                   </div>
+                  {row.itemDetail && (
+                    <p className="mt-1.5 whitespace-pre-line break-words text-xs leading-snug text-ink-600">
+                      {row.itemDetail}
+                    </p>
+                  )}
 
                   <div className="mt-3 grid grid-cols-4 gap-2 rounded-lg bg-ink-50 p-2.5 text-center">
                     {[
@@ -269,6 +339,19 @@ const PoItemsModal = ({ po, rows, onClose, formatDate, statusClass, statusLabel 
               );
             })}
           </div>
+
+          {visible.length === 0 && (
+            <div className="px-4 py-12 text-center">
+              <p className="text-sm font-medium text-ink-700">No items match "{query.trim()}"</p>
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="mt-2 text-xs font-semibold text-ink-950 underline underline-offset-2"
+              >
+                Clear search
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

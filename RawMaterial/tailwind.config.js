@@ -47,8 +47,16 @@ export default {
       animation: {
         slideDown: "slideDown 0.2s ease",
         fadeIn: "fadeIn 0.4s ease-out",
+        bellRing: "bellRing 1.2s ease-in-out 2",
       },
       keyframes: {
+        bellRing: {
+          "0%, 100%": { transform: "rotate(0)" },
+          "10%, 30%": { transform: "rotate(14deg)" },
+          "20%, 40%": { transform: "rotate(-14deg)" },
+          "50%": { transform: "rotate(6deg)" },
+          "60%": { transform: "rotate(0)" },
+        },
         slideDown: {
           from: { opacity: "0", transform: "translateY(-6px)" },
           to: { opacity: "1", transform: "translateY(0)" },

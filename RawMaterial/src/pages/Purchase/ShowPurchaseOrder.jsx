@@ -24,6 +24,7 @@ import { AiOutlineSync } from "react-icons/ai";
 import { FaCloudDownloadAlt } from "react-icons/fa";
 import { FiSend } from "react-icons/fi";
 import PoItemsModal from "./PoItemsModal";
+import { withSerialNos } from "../../utils/poSerialNo";
 
 // Order PO items by their saved serial number so the edit form shows them in PO order.
 // Items without a serial number keep their original API order (stable sort).
@@ -1028,12 +1029,9 @@ const ShowPurchaseOrder = () => {
       warehouseId: selectedWarehouse?.id || formData.warehouseId,
       warehouseName: selectedWarehouse?.name || formData.warehouseName,
       // items already have id (master ID) and source.
-      // serial_no follows the current row order: unchanged items keep their number,
-      // and removing a row closes the gap (1,2,3 -> remove 2 -> 1,2).
-      items: formData.items.map((item, index) => ({
-        ...item,
-        serial_no: index + 1,
-      })),
+      // serial_no = position in the list (1, 2, 3...), the same rule as Create PO.
+      // Removing a row closes the gap; added rows continue the series.
+      items: withSerialNos(formData.items),
     };
 
     setUpdateLoading(true);
@@ -1350,7 +1348,7 @@ const ShowPurchaseOrder = () => {
   // Items popup rows: each PO item joined with its receipts (matched on purchaseOrderItemId).
   // An item received in several lots sums good/damaged qty and shows the latest received date.
   const getItemReceiptRows = (po) =>
-    (po?.items || []).map((item) => {
+    sortBySerialNo(po?.items || []).map((item) => {
       const lots = (po?.receipts || []).filter((r) => r.purchaseOrderItemId === item.id);
       const sum = (key) => lots.reduce((acc, r) => acc + (Number(r[key]) || 0), 0);
       const latestDate = lots
@@ -1360,7 +1358,9 @@ const ShowPurchaseOrder = () => {
         .pop();
       return {
         id: item.id,
+        serialNo: item.serial_no ?? item.serialNo ?? null,
         itemName: item.itemName || item.name || "N/A",
+        itemDetail: (item.itemDetail || "").trim(),
         unit: item.unit || "",
         quantity: Number(item.quantity) || 0,
         receivedQty: Number(item.receivedQty) || 0,
@@ -2366,7 +2366,7 @@ const ShowPurchaseOrder = () => {
                   <div className="space-y-4">
                     {selectedOrderDetails.items &&
                     selectedOrderDetails.items.length > 0 ? (
-                      selectedOrderDetails.items.map((item, index) => (
+                      sortBySerialNo(selectedOrderDetails.items).map((item, index) => (
                         <div
                           key={item.id || index}
                           className="border border-ink-200 rounded-xl p-5 hover:border-ink-300 transition-all duration-200"
@@ -2380,6 +2380,14 @@ const ShowPurchaseOrder = () => {
                                 <h4 className="font-semibold text-ink-900">
                                   {item.itemName || "Unnamed Item"}
                                 </h4>
+                                {(item.serial_no ?? item.serialNo) != null && (
+                                  <p className="text-sm text-ink-600">
+                                    Serial No:{" "}
+                                    <span className="font-semibold text-ink-900">
+                                      {item.serial_no ?? item.serialNo}
+                                    </span>
+                                  </p>
+                                )}
                                 {item.hsnCode && (
                                   <p className="text-sm text-ink-600">
                                     HSN: {item.hsnCode}

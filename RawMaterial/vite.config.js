@@ -15,6 +15,22 @@ export default defineConfig({
       },
     },
   },
+  server: {
+    proxy: {
+      // service.galosolar.com blocks browser requests from localhost (CORS),
+      // so in dev the request goes through Vite: /service-api/* -> https://service.galosolar.com/api/*
+      '/service-api': {
+        target: 'https://service.galosolar.com',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/service-api/, '/api'),
+        // Strip Origin so the server's CORS check doesn't reject the proxied call
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'));
+        },
+      },
+    },
+  },
   // server: {
   //   proxy: {
   //     '/api': {

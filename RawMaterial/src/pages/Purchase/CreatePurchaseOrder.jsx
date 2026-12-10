@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { usePODraft } from "../../hooks/usePODraft";
 import AddRawMaterial from "../Purchase/AddRawMaterial";
 import ExcelPurchaseOrderUpload from "./ExcelPurchaseOrderUpload";
+import { withSerialNos } from "../../utils/poSerialNo";
 import SearchableSelect from "../../components/dropdown/SearchableSelect";
 import { AUTH_STATUS_SWATCH, AUTH_STATUS_BADGE, normalizeAuthStatus } from "../../utils/vendorAuthStatus";
 import {
@@ -457,7 +458,8 @@ const CreatePurchaseOrder = () => {
 
   // Add item detail
   const addItemDetail = () => {
-    const newId = itemDetails.length + 1;
+    // Next id after the highest one (length + 1 could repeat an id after a row was removed)
+    const newId = Math.max(0, ...itemDetails.map((i) => Number(i.id) || 0)) + 1;
     setItemDetails([
       ...itemDetails,
       {
@@ -1221,6 +1223,7 @@ const CreatePurchaseOrder = () => {
         return newItem;
       });
 
+      // Same order as the Excel rows; serial_no is assigned from this order on submit.
       setItemDetails(newItemDetails);
     }
 
@@ -1373,12 +1376,12 @@ const CreatePurchaseOrder = () => {
         cellNo: String(cellNo),
         warehouseId: selectedWarehouse,
         prePoId: selectedPrePo || undefined,
-        items: itemDetails.map((item, index) => {
+        // serial_no 1..N in the on-screen order - same rule for manual entry and Excel upload
+        items: withSerialNos(itemDetails.map((item) => {
           const selectedItemData = itemList.find(
             (i) => i.id === item.selectedItem,
           );
           const itemData = {
-            serial_no: index + 1,
             id: item.selectedItem,
             name: selectedItemData?.name || "",
             source: selectedItemData?.source || "",
@@ -1398,7 +1401,7 @@ const CreatePurchaseOrder = () => {
           }
 
           return itemData;
-        }),
+        })),
         otherCharges: otherCharges.map((charge) => ({
           name: charge.name,
           amount: String(charge.amount ?? ""),
@@ -1550,7 +1553,7 @@ const CreatePurchaseOrder = () => {
         )}
 
         <div className="flex justify-end">
-          <button onClick={() => setShowExcelUpload(true)} className="btn-outline shrink-0">
+          <button onClick={() => setShowExcelUpload(true)} className="btn-primary shrink-0">
             <FileSpreadsheet className="h-4 w-4" />
             Upload Excel
           </button>
@@ -1750,7 +1753,10 @@ const CreatePurchaseOrder = () => {
                       {/* Item header */}
                       <div className="flex items-center justify-between gap-3 rounded-t-xl border-b border-ink-200 bg-ink-50 px-4 py-2.5">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-400 text-xs font-bold text-ink-950">
+                          <span
+                            className="flex h-6 min-w-[1.5rem] shrink-0 items-center justify-center rounded-lg bg-brand-400 px-1 text-xs font-bold text-ink-950"
+                            title="Serial no. on the PO"
+                          >
                             {index + 1}
                           </span>
                           <span className="truncate text-sm font-semibold text-ink-900">

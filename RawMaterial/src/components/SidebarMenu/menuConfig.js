@@ -33,6 +33,7 @@ import {
   MdEngineering,
   MdConstruction,
   MdRuleFolder,
+  MdApartment,
 } from "react-icons/md";
 
 // Static role arrays
@@ -68,9 +69,9 @@ export const flatMenuItems = [
   { path: "received-items", label: "Daily Received Item", icon: MdFactCheck, roles: ["Store"] },
   { path: "item-wise-container", label: "Item Wise Container", icon: MdInventory, roles: ["Store"] },
   { path: "user-stock-data", label: "User Stock History", icon: MdManageHistory, roles: ["Store", "Production"] },
-  { path: "register-employee", label: "Register Employee", icon: MdPersonAdd, roles: ["Admin", "Purchase"] },
+  { path: "register-employee", label: "Register Employee", icon: MdPersonAdd, roles: ["Purchase"] },
   { path: "direct-item-issue-history", label: "Direct Item Issue History", icon: MdReceiptLong, roles: ["Store", "Production"] },
-  { path: "purchase-dashboard", label: "Purchase Dashboard", icon: MdDashboard, roles: ["Purchase", "Admin"] },
+  { path: "purchase-dashboard", label: "Purchase Dashboard", roleLabels: { Admin: "Admin Dashboard" }, icon: MdDashboard, roles: ["Purchase", "Admin"] },
   { path: "price-comparision", label: "Price Comparision", icon: MdCompareArrows, roles: ["Purchase", "Admin"] },
   { path: "store-tracking", label: "Service Tracking", icon: MdTrackChanges, roles: ["Store", "Production", "Admin"] },
   { path: "po-invoice", label: "PO Invoice", icon: MdDescription, roles: ["Verification", "Admin", "Accounts"] },
@@ -80,13 +81,43 @@ export const flatMenuItems = [
   { path: "account-details", label: "Vendor Details", icon: MdContactPage, roles: ["Accounts"] },
   { path: "add-warehouse", label: "Add Warehouse", icon: MdWarehouse, roles: ["Purchase"] },
   { path: "po-payment-details", label: "PO Payment Details", icon: MdPayments, roles: ["Purchase", "Admin"] },
+  { path: "msedcl-selection-payment", label: "Msedcl Selection Payment", icon: MdPayments, roles: ["Admin"] },
   { path: "vendor-all-details", label: "Vendor Order History", icon: MdStorefront, roles: ["Admin", "Production"] },
   { path: "po-order-details", label: "PO Received Details", icon: MdLocalShipping, roles: ["Purchase", "Production", "Admin"] },
   { path: "pre-po", label: "Pre Po", icon: MdNoteAdd, roles: ["PrePurchase", "Production"] },
   { path: "contractors", label: "Contractors", icon: MdEngineering, roles: ["Admin", "Purchase", "Store", "Production"] },
   { path: "equipment", label: "Equipment", icon: MdConstruction, roles: ["Admin", "Purchase", "Store", "Production"] },
   { path: "issue-requests", label: "Equipment Issue Requests", icon: MdRuleFolder, roles: ["Store", "Purchase", "Admin"] },
+  { path: "departments", label: "Departments", icon: MdApartment, roles: ["Admin", "Purchase", "Store", "Production"] },
+  { path: "raw-material-stock", label: "Raw Material Stock", icon: MdInventory, roles: ["Admin"] },
 ];
+
+// -------- Role-specific ordering of flat items --------
+// Listed paths show first, in this order; remaining visible items follow in their default order.
+export const roleMenuOrder = {
+  Admin: [
+    "purchase-dashboard", // Admin Dashboard
+    "admin-dashboard", // Payment Approval
+    "approval-po-invoice", // PO Approval
+    "msedcl-selection-payment",
+    "po-order-details",
+    "issue-requests",
+    "raw-material-stock",
+    "price-comparision",
+  ],
+};
+
+export const getItemLabel = (item, role) => item.roleLabels?.[role] ?? item.label;
+
+export const sortForRole = (items, role) => {
+  const order = roleMenuOrder[role];
+  if (!order) return items;
+  const rank = (i) => {
+    const idx = order.indexOf(i.path);
+    return idx === -1 ? order.length : idx;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b)); // stable sort keeps default order for the rest
+};
 
 // -------- Nested menus (dropdowns) --------
 // Sub-items may carry their own `roles` array to further restrict visibility
@@ -119,7 +150,7 @@ export const nestedMenus = [
     icon: MdInventory,
     roles: ["Purchase", "Admin", "Production", "Store"],
     items: [
-      { path: "raw-material-stock", label: "Raw Material Stock", roles: ["Store", "Purchase", "Production", "Admin"] },
+      { path: "raw-material-stock", label: "Raw Material Stock", roles: ["Store", "Purchase", "Production"] },
       { path: "installation-stock", label: "Installation Stock Data", roles: ["Purchase", "Admin", "Production", "Store"] },
       { path: "Installation", label: "Installation Shortage", roles: ["Purchase", "Admin", "Production"] },
     ],
