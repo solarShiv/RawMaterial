@@ -51,6 +51,7 @@ const DirectItemIssueHistory = lazy(() => import("./pages/LineWorker/StoreKeeper
 const PaymentPending = lazy(() => import("./pages/Payment/PaymentPending"));
 const PaymentRequest = lazy(() => import("./pages/Payment/PaymentRequest"));
 const PoPaymentDetails = lazy(() => import("./pages/Payment/PoPaymentDetails"));
+const MsedclSelectionPayment = lazy(() => import("./pages/Payment/MsedclSelectionPayment"));
 const PoInvoice = lazy(() => import("./pages/Verification/PoInvoice"));
 const PaymentRequestDetails = lazy(() => import("./pages/Verification/PaymentRequestDetails"));
 const AccountDetails = lazy(() => import("./pages/Accounts/AccountDetails"));
@@ -69,6 +70,7 @@ const ExcelPurchaseOrderUpload = lazy(() => import("./pages/Purchase/ExcelPurcha
 const Contractors = lazy(() => import("./pages/Contractor/Contractors"));
 const Equipment = lazy(() => import("./pages/Contractor/Equipment"));
 const IssueRequests = lazy(() => import("./pages/Contractor/IssueRequests"));
+const Departments = lazy(() => import("./pages/Department/Departments"));
 
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const { user, loading } = useUser();
@@ -426,6 +428,15 @@ const AppRoutes = () => {
         />
 
         <Route
+          path="departments"
+          element={
+            <ProtectedRoute allowedRoles={["Admin", "Purchase", "Store", "Production"]}>
+              <Departments />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="add-vendor"
           element={
             <ProtectedRoute allowedRoles={["Purchase", "PrePurchase", "Production"]}>
@@ -583,6 +594,15 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute allowedRoles={["Purchase", "Admin"]}>
               <PoPaymentDetails />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="msedcl-selection-payment"
+          element={
+            <ProtectedRoute allowedRoles={["Admin"]}>
+              <MsedclSelectionPayment />
             </ProtectedRoute>
           }
         />

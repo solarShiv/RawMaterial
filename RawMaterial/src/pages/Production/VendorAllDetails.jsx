@@ -63,7 +63,7 @@ const VendorAllDetails = () => {
   }
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 space-y-6 bg-ink-50 min-h-[60vh]">
+    <div className="w-full max-w-full p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6 bg-ink-50 min-h-[60vh] overflow-x-hidden">
       {/* Header with title and search */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-end gap-4">
         <div className="w-full md:w-72">
@@ -108,18 +108,18 @@ const VendorAllDetails = () => {
         return (
           <div
             key={vendor.vendorId}
-            className="bg-white rounded-xl shadow-sm border border-ink-200 overflow-hidden hover:shadow-md transition-shadow"
+            className="w-full min-w-0 bg-white rounded-xl shadow-sm border border-ink-200 overflow-hidden hover:shadow-md transition-shadow"
           >
             {/* Vendor Header */}
             <div className="p-4 md:p-5 border-b border-ink-200 bg-ink-50 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-              <div>
-                <h2 className="text-lg md:text-xl font-semibold text-ink-800">{vendor.vendorName}</h2>
-                <div className="text-sm text-ink-600 mt-1 space-x-2">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg md:text-xl font-semibold text-ink-800 break-words">{vendor.vendorName}</h2>
+                <div className="text-sm text-ink-600 mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   <span>👤 {vendor.contactPerson || 'N/A'}</span>
                   <span>📞 {vendor.contactNumber || 'N/A'}</span>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm shrink-0">
                 <span className="px-3 py-1 bg-brand-50 text-ink-950 rounded-full border border-brand-300">
                   Ordered: {formatQty(totalOrdered)}
                 </span>
@@ -137,24 +137,24 @@ const VendorAllDetails = () => {
             </div>
 
             {/* Items Table */}
-            <div className="overflow-x-auto">
+            <div className="max-h-[60vh] overflow-y-auto">
               {vendor.items && vendor.items.length > 0 ? (
-                <table className="min-w-full divide-y divide-ink-200 text-sm">
-                  <thead className="bg-ink-100">
+                <table className="w-full table-fixed divide-y divide-ink-200 text-xs sm:text-sm">
+                  <thead className="bg-ink-100 sticky top-0 z-10">
                     <tr>
-                      <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-ink-600 uppercase tracking-wider">
+                      <th scope="col" className="px-2 sm:px-4 py-2 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-ink-600 uppercase tracking-wider">
                         Item Name
                       </th>
-                      <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-ink-600 uppercase tracking-wider">
+                      <th scope="col" className="w-16 sm:w-24 px-2 sm:px-4 py-2 sm:py-3 text-left text-[11px] sm:text-xs font-medium text-ink-600 uppercase tracking-wider">
                         Unit
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-ink-600 uppercase tracking-wider">
+                      <th scope="col" className="w-20 sm:w-28 px-2 sm:px-4 py-2 sm:py-3 text-right text-[11px] sm:text-xs font-medium text-ink-600 uppercase tracking-wider">
                         Ordered Qty
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-ink-600 uppercase tracking-wider">
+                      <th scope="col" className="w-20 sm:w-28 px-2 sm:px-4 py-2 sm:py-3 text-right text-[11px] sm:text-xs font-medium text-ink-600 uppercase tracking-wider">
                         Received Qty
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-ink-600 uppercase tracking-wider">
+                      <th scope="col" className="w-20 sm:w-28 px-2 sm:px-4 py-2 sm:py-3 text-right text-[11px] sm:text-xs font-medium text-ink-600 uppercase tracking-wider">
                         Pending Qty
                       </th>
                     </tr>
@@ -162,15 +162,15 @@ const VendorAllDetails = () => {
                   <tbody className="bg-white divide-y divide-ink-200">
                     {vendor.items.map((item, index) => (
                       <tr key={index} className="hover:bg-ink-50 transition-colors">
-                        <td className="px-4 py-3 whitespace-nowrap text-ink-800">{item.itemName || '—'}</td>
-                        <td className="px-4 py-3 whitespace-nowrap text-ink-600">{item.unit || '—'}</td>
-                        <td className="px-4 py-3 whitespace-nowrap text-right font-mono text-ink-700">
+                        <td className="px-2 sm:px-4 py-2 sm:py-3 break-words text-ink-800">{item.itemName || '—'}</td>
+                        <td className="px-2 sm:px-4 py-2 sm:py-3 break-words text-ink-600">{item.unit || '—'}</td>
+                        <td className="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap text-right font-mono text-ink-700">
                           {formatQty(item.orderedQty)}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-right font-mono text-ink-700">
+                        <td className="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap text-right font-mono text-ink-700">
                           {formatQty(item.receivedQty)}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-right font-mono font-medium">
+                        <td className="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap text-right font-mono font-medium">
                           <span
                             className={
                               item.pendingQty > 0

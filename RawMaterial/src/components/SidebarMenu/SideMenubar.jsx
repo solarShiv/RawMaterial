@@ -13,6 +13,8 @@ import {
   flatMenuItems,
   nestedMenus,
   getInitials,
+  getItemLabel,
+  sortForRole,
 } from "./menuConfig";
 
 const linkClass = (isActive, collapsed) =>
@@ -54,7 +56,10 @@ const SideMenubar = ({ collapsed = false, mobileOpen = false, onToggleCollapse, 
   const hasRole = (roles) => roles.some((role) => user.role === role);
   const isSubItemVisible = (subItem) => (subItem.roles ? subItem.roles.includes(user.role) : true);
 
-  const visibleFlat = flatMenuItems.filter((item) => hasRole(item.roles));
+  const visibleFlat = sortForRole(
+    flatMenuItems.filter((item) => hasRole(item.roles)),
+    user.role
+  ).map((item) => ({ ...item, label: getItemLabel(item, user.role) }));
   const visibleNested = nestedMenus
     .filter((menu) => hasRole(menu.roles))
     .map((menu) => ({ ...menu, items: menu.items.filter(isSubItemVisible) }))
