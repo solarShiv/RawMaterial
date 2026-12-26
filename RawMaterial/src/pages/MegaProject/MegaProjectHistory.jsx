@@ -32,7 +32,7 @@ const itemCounts = (project) => {
 const configList = (project) =>
   Array.isArray(project.table_configuration) ? project.table_configuration.filter(Boolean) : []
 
-// table_plate is JSON in the API, so it may be an object or array, not only text
+
 const plateText = ({ table_plate: plate }) => {
   if (plate === null || plate === undefined) return ''
   return typeof plate === 'object' ? JSON.stringify(plate) : String(plate)
