@@ -242,9 +242,16 @@ const AddRawMaterial = ({
             <input
               value={rawMaterialName}
               onChange={(e) => setRawMaterialName(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border"
+              readOnly={isEditMode}
+              title={isEditMode ? "Item Name can't be changed on update" : undefined}
+              className={`w-full px-4 py-3 rounded-lg border ${
+                isEditMode ? "border-ink-200 bg-ink-100 text-ink-700 cursor-not-allowed" : ""
+              }`}
               required
             />
+            {isEditMode && (
+              <p className="mt-1 text-xs text-ink-500">Item Name can't be changed on update.</p>
+            )}
           </div>
 
           {/* SOURCE */}
