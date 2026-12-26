@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Search } from 'lucide-react';
 
 const MultiSelect = ({ 
   lists, 
@@ -7,9 +8,21 @@ const MultiSelect = ({
   label, 
   placeholder = "Select options...",
   loadingText = "Loading options...",
-  showSelectedPills = true
+  showSelectedPills = true,
+  searchPlaceholder = "" // set it to show a search box at the top of the menu
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const toggleMenu = () => {
+    setSearch("");
+    setIsOpen(!isOpen);
+  };
+
+  const term = search.trim().toLowerCase();
+  const visibleLists = term
+    ? lists?.filter((list) => String(list.name ?? "").toLowerCase().includes(term))
+    : lists;
 
   const toggleOption = (value) => {
     if (selectedValues.includes(value)) {
@@ -38,7 +51,7 @@ const MultiSelect = ({
       <label className="block mb-1.5 text-sm font-medium text-ink-700">{label}</label>
       <div 
         className="w-full px-3 py-2 border border-ink-300 rounded-lg text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-400/40 focus:outline-none cursor-pointer bg-white flex justify-between items-center"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggleMenu}
       >
         <span className={`${selectedValues.length === 0 ? 'text-gray-400' : 'text-gray-900'}`}>
           {displayText}
@@ -70,9 +83,30 @@ const MultiSelect = ({
       {/* Dropdown menu */}
       {isOpen && (
         <div className="absolute z-10 w-full mt-1 bg-white border border-ink-200 rounded-lg shadow-pop max-h-60 overflow-auto">
-          {lists?.length > 0 ? (
+          {searchPlaceholder && lists?.length > 0 && (
+            <div className="sticky top-0 z-10 border-b border-ink-200 bg-white p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setIsOpen(false);
+                    // Enter must not submit the form around the dropdown
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  className="input h-8 py-1 pl-8 text-xs"
+                />
+              </div>
+            </div>
+          )}
+          {visibleLists?.length > 0 ? (
             <div className="py-1">
-              {lists.map((list) => (
+              {visibleLists.map((list) => (
                 <div
                   key={list.id}
                   className={`px-3 py-2 flex items-center ${
@@ -96,7 +130,7 @@ const MultiSelect = ({
             </div>
           ) : (
             <div className="px-3 py-2 text-sm text-gray-500 text-center">
-              {loadingText}
+              {term && lists?.length > 0 ? "No matching results" : loadingText}
             </div>
           )}
         </div>

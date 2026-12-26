@@ -242,6 +242,7 @@ const MegaProjectStructure = () => {
             showSelectedPills={false}
             label="Items *"
             placeholder="Select items"
+            searchPlaceholder="Search items..."
             loadingText={loading ? 'Loading items...' : 'No items available'}
           />
         </div>

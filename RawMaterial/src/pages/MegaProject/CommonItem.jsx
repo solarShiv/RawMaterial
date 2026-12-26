@@ -191,6 +191,7 @@ const CommonItem = () => {
               showSelectedPills={false}
               label="Common Items *"
               placeholder="Select items"
+              searchPlaceholder="Search items..."
               loadingText={loadingItems ? 'Loading items...' : itemsError || 'No items available'}
             />
             {itemsError && (

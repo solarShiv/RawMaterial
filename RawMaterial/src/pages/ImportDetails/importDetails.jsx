@@ -16,6 +16,16 @@ import {
 import Api from "../../auth/Api";
 import { toFileUrl } from "../Contractor/helpers";
 import { formatInr, formatInrShort, isAmountKind } from "./amount";
+import {
+  EMPTY_INVOICE,
+  isEmptyInvoice,
+  joinQuantities,
+  readInvoiceRows,
+  splitNumbers,
+  splitQuantities,
+  writeInvoiceRows,
+} from "./invoices";
+import { readEWayBillNo } from "./eWayBillPdf";
 import { readOutOfCharge } from "./outOfChargePdf";
 
 // PO import details API (frontend guide, Dec 19 2026):
@@ -30,14 +40,17 @@ const MAX_CONTAINERS = 100;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp";
 // Uploading this document (PDF) also fills the form fields from it
 const AUTO_FILL_DOC = "out_of_charge_copy_doc";
+// Uploading this document fills the E-Way Bill No from it
+const E_WAY_BILL_DOC = "e_way_bill_doc";
 const REQUIRED_FIELDS = new Set(["boe_no"]);
 
 // Document fields, grouped as in the API guide. Names are spelled exactly as the API expects.
+// The commercial invoice file is not here: each invoice has its own, kept in its row (invoices state).
 const DOC_SECTIONS = [
   {
     title: "Shipping",
+    hasInvoices: true, // starts with one Commercial Invoice box per invoice
     docs: [
-      ["commercial_invoice_doc", "Commercial Invoice"],
       ["country_origin_doc", "Country of Origin"],
       ["packeging_list_doc", "Packing List"],
       ["house_bill_of_loading", "House Bill of Lading"],
@@ -93,7 +106,7 @@ const HSS_TYPES = [
   ["MULTI", "Multi HSS"],
 ];
 
-// Data fields: [key, label, kind]. kind: text | date (ISO yyyy-mm-dd) | int | decimal | textarea
+// Data fields: [key, label, kind]. kind: text | date (ISO yyyy-mm-dd) | int | decimal | money
 const FIELD_SECTIONS = [
   {
     title: "Bill of entry",
@@ -104,13 +117,8 @@ const FIELD_SECTIONS = [
   },
   {
     title: "Commercial invoice",
-    fields: [
-      ["commercial_invoice_no", "Commercial Invoice No", "text"],
-      ["commercial_invoice_date", "Commercial Invoice Date", "date"],
-      ["quantity", "Quantity", "int"],
-      ["unit", "Unit", "text"],
-      ["commodity_discription", "Commodity Description", "textarea"],
-    ],
+    hasInvoices: true, // one card per invoice (INVOICE_FIELDS and description) instead of plain fields
+    fields: [],
   },
   {
     title: "Bills of lading",
@@ -134,8 +142,28 @@ const FIELD_SECTIONS = [
 ];
 const FIELDS = FIELD_SECTIONS.flatMap((s) => s.fields);
 const FIELD_LABELS = Object.fromEntries(FIELDS.map(([key, label]) => [key, label]));
-const FIELD_KEYS = new Set(FIELDS.map(([key]) => key));
+// Boxes of one invoice card: [row key, label]
+const INVOICE_FIELDS = [
+  ["no", "Commercial Invoice No"],
+  ["date", "Commercial Invoice Date"],
+  ["quantity", "Quantity"],
+  ["unit", "Unit"],
+];
+// API fields the invoice rows are saved in (see invoices.js)
+const INVOICE_KEYS = [
+  "commercial_invoice_no",
+  "commercial_invoice_date",
+  "quantity",
+  "unit",
+  "commercial_invoice_doc",
+  "commodity_discription",
+];
+const FIELD_KEYS = new Set([...FIELDS.map(([key]) => key), ...INVOICE_KEYS]);
 const EMPTY_VALUES = Object.fromEntries(FIELDS.map(([key]) => [key, ""]));
+
+// Invoice rows on the form have an id, so a file that finishes uploading goes to its own row
+let lastRowId = 0;
+const withRowId = (row) => ({ ...EMPTY_INVOICE, ...row, id: ++lastRowId });
 
 const apiMessage = (error, fallback) => error?.response?.data?.message || fallback;
 
@@ -145,11 +173,12 @@ const apiMessage = (error, fallback) => error?.response?.data?.message || fallba
 const DRAFT_MAX_AGE_DAYS = 14;
 const draftKey = (poId, recordId) => `import-details-draft:${poId}:${recordId ?? "new"}`;
 // Comparable text of what the user entered (stable order, so equal forms give equal text)
-const formSnapshot = (values, docs, containers) =>
+const formSnapshot = (values, docs, containers, invoices) =>
   JSON.stringify([
     FIELDS.map(([key]) => values?.[key] ?? ""),
     DOC_KEYS.map((key) => docs?.[key] || null),
     (containers || []).map((c) => [c?.container_no ?? "", c?.seal_no ?? ""]),
+    writeInvoiceRows(invoices),
   ]);
 const readDraft = (key) => {
   try {
@@ -175,6 +204,7 @@ const recordToForm = (record) => ({
       return [key, kind === "date" ? String(v).slice(0, 10) : String(v)];
     }),
   ),
+  invoices: readInvoiceRows(record).map(withRowId),
   docs: Object.fromEntries(DOC_KEYS.filter((k) => record?.[k]).map((k) => [k, record[k]])),
   containers: Array.isArray(record?.container_details)
     ? record.container_details.map((c) => ({
@@ -185,8 +215,8 @@ const recordToForm = (record) => ({
 });
 
 // Form state -> every API field. Empty values are null (that clears a field on update).
-const formToApi = ({ values, docs, containers }) => {
-  const out = {};
+const formToApi = ({ values, docs, containers, invoices }) => {
+  const out = writeInvoiceRows(invoices);
   FIELDS.forEach(([key, , kind]) => {
     const v = String(values[key] ?? "").trim();
     if (v === "") out[key] = null;
@@ -293,6 +323,112 @@ const DocSlot = ({ label, path, uploading, error, disabled, onPick, onRemove }) 
         </button>
       )}
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+};
+
+// ---------- One commercial invoice: its number, date, quantity, unit and description (its file is under Documents) ----------
+const InvoiceCard = ({ index, row, many, hasError, onChange, onNumber, onRemove }) => {
+  const name = many ? `Invoice ${row.no.trim() || index + 1}` : "Commercial Invoice";
+  const pairs = splitQuantities(row); // one quantity and unit per item
+  const setPair = (i, patch) => onChange(joinQuantities(pairs.map((p, j) => (j === i ? { ...p, ...patch } : p))));
+  const pairInput = (key, label, i) => (
+    <input
+      id={`invoice_${key}_${index}${i ? `_${i}` : ""}`}
+      type="text"
+      inputMode={key === "quantity" ? "numeric" : undefined}
+      placeholder={key === "quantity" ? "0" : "Unit"}
+      aria-label={pairs.length > 1 ? `${label} ${i + 1}` : undefined}
+      value={pairs[i][key]}
+      onChange={(e) => {
+        const { value } = e.target;
+        if (key !== "quantity" || /^\d*$/.test(value)) setPair(i, { [key]: value });
+      }}
+      className="input min-w-0"
+    />
+  );
+  return (
+    <div className={`rounded-lg border p-3 ${hasError ? "border-red-300 bg-red-50" : "border-ink-200 bg-white"}`}>
+      {many && (
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="min-w-0 break-all text-sm font-bold text-ink-950">
+            {index + 1}. {name}
+          </p>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="shrink-0 rounded p-1 text-ink-500 hover:bg-ink-200 hover:text-ink-900"
+            aria-label={`Remove ${name}`}
+            title="Remove this invoice"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {INVOICE_FIELDS.filter(([key]) => pairs.length < 2 || !(key === "quantity" || key === "unit")).map(([key, label]) => (
+          <div key={key}>
+            <label className="label" htmlFor={`invoice_${key}_${index}`}>
+              {label}
+            </label>
+            {key === "quantity" || key === "unit" ? (
+              pairInput(key, label, 0)
+            ) : (
+              <input
+                id={`invoice_${key}_${index}`}
+                type={key === "date" ? "date" : "text"}
+                value={row[key]}
+                onChange={(e) => (key === "no" ? onNumber(e.target.value) : onChange({ [key]: e.target.value }))}
+                className={`input ${key === "no" && hasError ? "border-red-400" : ""}`}
+              />
+            )}
+          </div>
+        ))}
+        <div className="sm:col-span-2 lg:col-span-4">
+          {pairs.length > 1 && (
+            <>
+              <p className="label">Quantity and Unit ({pairs.length})</p>
+              <div className="mb-2 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                {pairs.map((_, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="w-6 shrink-0 text-right text-xs tabular-nums text-ink-500">{i + 1}.</span>
+                    {pairInput("quantity", "Quantity", i)}
+                    {pairInput("unit", "Unit", i)}
+                    <button
+                      type="button"
+                      onClick={() => onChange(joinQuantities(pairs.filter((__, j) => j !== i)))}
+                      className="shrink-0 rounded p-1 text-ink-500 hover:bg-ink-200 hover:text-ink-900"
+                      aria-label={`Remove quantity ${i + 1}`}
+                      title="Remove this quantity"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => onChange(joinQuantities([...pairs, { quantity: "", unit: "" }]))}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-ink-700 hover:text-ink-950"
+          >
+            <Plus className="h-4 w-4" /> Add another quantity
+          </button>
+        </div>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <label className="label" htmlFor={`invoice_description_${index}`}>
+            Commodity Description
+          </label>
+          <textarea
+            id={`invoice_description_${index}`}
+            value={row.description}
+            onChange={(e) => onChange({ description: e.target.value })}
+            rows={4}
+            className="input resize-y"
+          />
+        </div>
+      </div>
     </div>
   );
 };
@@ -406,6 +542,9 @@ const ImportDetailsForm = ({ poId }) => {
   const [values, setValues] = useState(EMPTY_VALUES);
   const valuesRef = useRef(values); // latest values, for the fill that runs after an upload
   valuesRef.current = values;
+  const [invoices, setInvoices] = useState(() => [withRowId()]); // [{ id, no, date, quantity, unit, doc, description }], at least one
+  const invoicesRef = useRef(invoices); // latest rows, like valuesRef
+  invoicesRef.current = invoices;
   const [docs, setDocs] = useState({}); // doc key -> fileUrl path from the upload API
   const [uploading, setUploading] = useState({}); // doc key -> true while uploading
   const [docErrors, setDocErrors] = useState({});
@@ -429,14 +568,32 @@ const ImportDetailsForm = ({ poId }) => {
   const [editingRecord, setEditingRecord] = useState(null); // record open for update (has id); null = new BOE
   const [notice, setNotice] = useState(""); // short success / info message
   // Draft: baseline is the form as loaded (empty or the saved record); anything different is kept as a draft
-  const [baseline, setBaseline] = useState(() => formSnapshot(EMPTY_VALUES, {}, []));
+  const [baseline, setBaseline] = useState(() => formSnapshot(EMPTY_VALUES, {}, [], []));
   const [draftReady, setDraftReady] = useState(false); // false until a stored draft has been restored
-  const isDirty = draftReady && formSnapshot(values, docs, containers) !== baseline;
+  const isDirty = draftReady && formSnapshot(values, docs, containers, invoices) !== baseline;
 
   const anyUploading = Object.values(uploading).some(Boolean);
 
   const clearFieldError = (key) =>
     setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: "" } : prev));
+
+  const updateInvoice = (id, change) => {
+    setInvoices((prev) => prev.map((row) => (row.id === id ? { ...row, ...change } : row)));
+    INVOICE_KEYS.forEach(clearFieldError);
+  };
+  // Numbers pasted together ("INV-1, INV-2") become one row each
+  const setInvoiceNumber = (id, value) => {
+    const [no, ...more] = value.includes(",") ? splitNumbers(value).filter(Boolean) : [value];
+    updateInvoice(id, { no: no ?? "" });
+    if (more.length) {
+      setInvoices((prev) => prev.flatMap((row) => (row.id === id ? [row, ...more.map((n) => withRowId({ no: n }))] : row)));
+    }
+  };
+  const removeInvoice = (row) => {
+    if (!isEmptyInvoice({ ...row, no: "" }) && !window.confirm(`Remove invoice ${row.no} with its details and file?`)) return;
+    setInvoices((prev) => prev.filter((r) => r.id !== row.id));
+    INVOICE_KEYS.forEach(clearFieldError);
+  };
 
   const setValue = (key, kind) => (e) => {
     let v = e.target.value;
@@ -477,8 +634,23 @@ const ImportDetailsForm = ({ poId }) => {
     const lostRows = rows.filter((r) => (r.container_no || r.seal_no) && !pdfContainers.includes(r.container_no));
     const containersDiffer = pdfContainers.length > 0 && lostRows.length > 0;
 
+    // Invoices: a file already uploaded stays with its invoice number
+    const pdfInvoices = result.invoices;
+    const ownInvoices = invoicesRef.current.filter((row) => !isEmptyInvoice(row));
+    const ownInvoice = (no) => ownInvoices.find((row) => row.no.trim() === no);
+    const lostInvoices = pdfInvoices.length
+      ? ownInvoices.filter((row) => !pdfInvoices.some((p) => p.no === row.no.trim()))
+      : [];
+    const PDF_KEYS = ["date", "quantity", "unit", "description"]; // what the PDF gives for each invoice
+    const changedInvoices = pdfInvoices.flatMap((p) => {
+      const own = ownInvoice(p.no);
+      return PDF_KEYS.filter((key) => own?.[key].trim() && p[key] && own[key].trim() !== p[key].trim()).map(
+        (key) => `${p.no} (${key})`,
+      );
+    });
+
     const replace =
-      (conflicts.length > 0 || containersDiffer) &&
+      (conflicts.length > 0 || containersDiffer || lostInvoices.length > 0 || changedInvoices.length > 0) &&
       window.confirm(
         `These details differ from the Out of Charge Copy:\n\n${conflicts
           .map(([key, v]) => `${FIELD_LABELS[key]}: ${current[key]} → ${v}`)
@@ -486,11 +658,40 @@ const ImportDetailsForm = ({ poId }) => {
             containersDiffer
               ? `Containers not in the PDF: ${lostRows.map((r) => r.container_no || `(seal ${r.seal_no})`).join(", ")}`
               : [],
+            lostInvoices.length
+              ? `Invoices not in the PDF (removed with their details and file): ${lostInvoices.map((r) => r.no.trim() || "(no number)").join(", ")}`
+              : [],
+            changedInvoices.length
+              ? `Invoice details: ${changedInvoices.join(", ")}`
+              : [],
           )
           .join("\n")}\n\nReplace them with the values from the PDF? (Cancel keeps yours and fills only the empty fields.)`,
       );
     const fill = Object.fromEntries(replace ? found : found.filter((entry) => !differs(entry)));
     setValues((prev) => ({ ...prev, ...fill }));
+    if (pdfInvoices.length) {
+      const merge = (own, p) => {
+        const row = own || withRowId({ no: p.no });
+        // Quantities and units go together by position: with a different number of them, keep the row's own
+        const ownPairs = splitQuantities(row);
+        const keepPairs =
+          !replace && ownPairs.some((q) => q.quantity || q.unit) && ownPairs.length !== splitQuantities(p).length;
+        const filled = PDF_KEYS.map((key) => {
+          const keep = (keepPairs && (key === "quantity" || key === "unit")) || (!replace && row[key].trim());
+          return [key, p[key] && !keep ? p[key] : row[key]];
+        });
+        return { ...row, ...Object.fromEntries(filled) };
+      };
+      setInvoices(
+        lostInvoices.length && !replace
+          ? ownInvoices.map((row) => {
+              const p = pdfInvoices.find((x) => x.no === row.no.trim());
+              return p ? merge(row, p) : row;
+            })
+          : pdfInvoices.map((p) => merge(ownInvoice(p.no), p)),
+      );
+      INVOICE_KEYS.forEach(clearFieldError);
+    }
     const fillContainers = pdfContainers.length > 0 && (replace || !containersDiffer);
     if (fillContainers) {
       setContainers(
@@ -507,7 +708,14 @@ const ImportDetailsForm = ({ poId }) => {
       ),
     );
 
-    const missing = Object.keys(result.values).filter((key) => result.values[key] === "");
+    const missing = Object.keys(result.values)
+      .filter((key) => result.values[key] === "")
+      .map((key) => FIELD_LABELS[key]);
+    if (!pdfInvoices.length) missing.push("Commercial Invoice No");
+    INVOICE_FIELDS.forEach(([key, label]) => {
+      const without = pdfInvoices.filter((p) => !p[key]).map((p) => p.no);
+      if (without.length) missing.push(`${label} (invoice ${without.join(", ")})`);
+    });
     setNotice(
       [
         `Details filled from the Out of Charge Copy (BOE ${result.values.boe_no}). Check them before saving.`,
@@ -515,7 +723,7 @@ const ImportDetailsForm = ({ poId }) => {
         !result.containers.length && "No container numbers found in the PDF.",
         result.containers.length > MAX_CONTAINERS &&
           `The PDF has ${result.containers.length} containers; only the first ${MAX_CONTAINERS} can be entered.`,
-        missing.length && `Not found in the PDF: ${missing.map((key) => FIELD_LABELS[key]).join(", ")}.`,
+        missing.length && `Not found in the PDF: ${missing.join(", ")}.`,
         ...result.warnings,
       ]
         .filter(Boolean)
@@ -523,8 +731,31 @@ const ImportDetailsForm = ({ poId }) => {
     );
   };
 
-  // Step 1: upload right away and keep the returned path
-  const uploadDoc = (key) => async (file) => {
+  // Fill the E-Way Bill No read from an uploaded E-Way Bill; a different number already entered is replaced only after a confirm
+  const fillEWayBillNo = (no) => {
+    if (!no) {
+      setDocErrors((prev) => ({
+        ...prev,
+        [E_WAY_BILL_DOC]: "Uploaded, but the eWay Bill No could not be read. Enter it yourself.",
+      }));
+      return;
+    }
+    const old = String(valuesRef.current.e_way_bill ?? "").trim();
+    if (
+      old &&
+      old.replace(/\s/g, "") !== no &&
+      !window.confirm(`E-Way Bill No is ${old}, but the uploaded E-Way Bill has ${no}.\n\nReplace it with ${no}?`)
+    ) {
+      return;
+    }
+    setValues((prev) => ({ ...prev, e_way_bill: no }));
+    clearFieldError("e_way_bill");
+    setNotice(`E-Way Bill No ${no} filled from the E-Way Bill. Check it before saving.`);
+    focusField("e_way_bill"); // the box is above the documents
+  };
+
+  // Step 1: upload right away and keep the returned path (in docs, or where onUploaded puts it)
+  const uploadDoc = (key, onUploaded = (path) => setDocs((prev) => ({ ...prev, [key]: path }))) => async (file) => {
     if (file.size > MAX_FILE_MB * 1024 * 1024) {
       setDocErrors((prev) => ({ ...prev, [key]: `File must be under ${MAX_FILE_MB} MB` }));
       return;
@@ -544,14 +775,22 @@ const ImportDetailsForm = ({ poId }) => {
             return null;
           })
         : null;
+    const readingEWayBill =
+      key === E_WAY_BILL_DOC
+        ? readEWayBillNo(file).catch((error) => {
+            console.error("Error reading the E-Way Bill:", error);
+            return "";
+          })
+        : null;
     try {
       const form = new FormData();
       form.append("file", file); // field name must be "file"
       const res = await Api.post(UPLOAD_URL, form);
       const path = res?.data?.data?.fileUrl;
       if (!path) throw new Error("No file path returned");
-      setDocs((prev) => ({ ...prev, [key]: path }));
+      onUploaded(path);
       if (reading) fillFromOutOfCharge(await reading);
+      if (readingEWayBill) fillEWayBillNo(await readingEWayBill);
     } catch (error) {
       console.error(`Error uploading ${key}:`, error);
       setDocErrors((prev) => ({ ...prev, [key]: apiMessage(error, "Upload failed. Try again.") }));
@@ -599,6 +838,10 @@ const ImportDetailsForm = ({ poId }) => {
     if (!String(values.boe_no ?? "").trim()) {
       errs.boe_no = "BOE number is required";
     }
+    // The details of each invoice are saved by its number, so with several invoices each one needs it
+    const usedInvoices = invoices.filter((row) => !isEmptyInvoice(row));
+    const badInvoice = usedInvoices.length > 1 ? invoices.findIndex((r) => !isEmptyInvoice(r) && !r.no.trim()) : -1;
+    if (badInvoice !== -1) errs.commercial_invoice_no = `Invoice ${badInvoice + 1}: enter the invoice number`;
     const badRow = containers.findIndex(
       (r) => !String(r.container_no).trim() || !String(r.seal_no).trim(),
     );
@@ -607,6 +850,7 @@ const ImportDetailsForm = ({ poId }) => {
     }
     setFieldErrors(errs);
     if (errs.boe_no) focusField("boe_no");
+    else if (badInvoice !== -1) focusField(`invoice_no_${badInvoice}`);
     return Object.keys(errs).length === 0;
   };
 
@@ -614,6 +858,7 @@ const ImportDetailsForm = ({ poId }) => {
   const loadForm = (record) => {
     const form = recordToForm(record);
     setValues(form.values);
+    setInvoices(form.invoices);
     setDocs(form.docs);
     setDocErrors({});
     setContainers(form.containers);
@@ -624,7 +869,7 @@ const ImportDetailsForm = ({ poId }) => {
     if (THIRD_PARTY_DOC_KEYS.some((k) => form.docs[k])) setImportType("THIRD_PARTY");
     // A record with the HSS sales/purchase letters is a Multi HSS
     setHssType(MULTI_HSS_DOC_KEYS.some((k) => form.docs[k]) ? "MULTI" : "SINGLE");
-    setBaseline(formSnapshot(form.values, form.docs, form.containers));
+    setBaseline(formSnapshot(form.values, form.docs, form.containers, form.invoices));
   };
 
   // Put a stored draft (if any) over the loaded form. Returns true when one was restored.
@@ -633,6 +878,14 @@ const ImportDetailsForm = ({ poId }) => {
     if (!draft) return false;
     const draftContainers = Array.isArray(draft.containers) ? draft.containers : [];
     setValues({ ...EMPTY_VALUES, ...(draft.values || {}) });
+    // Drafts from before invoices had their own rows keep them in the API's fields
+    const draftInvoices = Array.isArray(draft.invoices) && draft.invoices.length ? draft.invoices : null;
+    const draftRows = readInvoiceRows({ ...draft.docs, ...draft.values });
+    if (draftInvoices && !("date" in draftInvoices[0])) {
+      const { date, quantity, unit } = draftRows[0];
+      Object.assign(draftInvoices[0], { date, quantity, unit });
+    }
+    setInvoices((draftInvoices || draftRows).map(withRowId));
     setDocs(draft.docs || {});
     setContainers(draftContainers);
     setContainerCount(draftContainers.length ? String(draftContainers.length) : "");
@@ -694,18 +947,18 @@ const ImportDetailsForm = ({ poId }) => {
     if (!draftReady) return;
     const key = draftKey(poId, editingRecord?.id);
     try {
-      if (formSnapshot(values, docs, containers) === baseline) {
+      if (formSnapshot(values, docs, containers, invoices) === baseline) {
         localStorage.removeItem(key);
       } else {
         localStorage.setItem(
           key,
-          JSON.stringify({ savedAt: Date.now(), values, docs, containers, importType, hssType }),
+          JSON.stringify({ savedAt: Date.now(), values, docs, containers, invoices, importType, hssType }),
         );
       }
     } catch {
       // Storage full or blocked: the form still works, only the draft is not kept
     }
-  }, [draftReady, poId, editingRecord?.id, values, docs, containers, importType, hssType, baseline]);
+  }, [draftReady, poId, editingRecord?.id, values, docs, containers, invoices, importType, hssType, baseline]);
 
   // Map an API error onto the form: field errors under inputs, the rest in the banner.
   // The form keeps everything as entered so the user can fix and save again.
@@ -754,7 +1007,7 @@ const ImportDetailsForm = ({ poId }) => {
     }
 
     // Direct Import: HSS documents are left out on insert and cleared (null) on update
-    const form = { values, docs: activeDocs, containers };
+    const form = { values, docs: activeDocs, containers, invoices };
 
     // ----- Update: PUT /import-details/:id with only the changed fields -----
     if (editingRecord?.id) {
@@ -813,7 +1066,9 @@ const ImportDetailsForm = ({ poId }) => {
   };
 
   const visibleDocKeys = DOC_KEYS.filter((k) => !hiddenDocKeys.includes(k));
-  const uploadedCount = visibleDocKeys.filter((k) => activeDocs[k]).length;
+  const uploadedCount = visibleDocKeys.filter((k) => activeDocs[k]).length + invoices.filter((r) => r.doc).length;
+  const docCount = visibleDocKeys.length + invoices.length; // one file per commercial invoice
+  const invoiceError = INVOICE_KEYS.map((key) => fieldErrors[key]).filter(Boolean).join(" · ");
 
   return (
     <div className="p-4 sm:p-6">
@@ -830,7 +1085,7 @@ const ImportDetailsForm = ({ poId }) => {
           <div className="min-w-0">
             <h1 className="text-lg font-bold text-ink-950 sm:text-xl">Import Details · PO {poNumber || poId}</h1>
             <p className="text-xs text-ink-500">
-              {editingRecord ? `Editing BOE ${editingRecord.boe_no}` : "New bill of entry"} · {uploadedCount}/{visibleDocKeys.length} documents uploaded ·{" "}
+              {editingRecord ? `Editing BOE ${editingRecord.boe_no}` : "New bill of entry"} · {uploadedCount}/{docCount} documents uploaded ·{" "}
               {containers.length} container(s)
               {isDirty && (
                 <>
@@ -968,55 +1223,73 @@ const ImportDetailsForm = ({ poId }) => {
               <div className="card-header">
                 <h3 className="card-title">{section.title}</h3>
               </div>
-              <div className="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {section.fields.map(([key, label, kind]) => (
-                  <div key={key} className={kind === "textarea" ? "sm:col-span-2 lg:col-span-4" : ""}>
-                    <label className="label" htmlFor={key}>
-                      {label} {REQUIRED_FIELDS.has(key) && <span className="text-red-500">*</span>}
-                    </label>
-                    {kind === "textarea" ? (
-                      <textarea
-                        id={key}
-                        value={values[key]}
-                        onChange={setValue(key, kind)}
-                        rows={3}
-                        className={`input resize-y ${fieldErrors[key] ? "border-red-400" : ""}`}
-                      />
-                    ) : isAmountKind(kind) ? (
-                      <>
-                        {/* Typing: plain number. Otherwise: ₹ 3,45,423.00 */}
+              {section.hasInvoices && (
+                <div className="card-body space-y-3">
+                  {invoices.map((row, index) => (
+                    <InvoiceCard
+                      key={row.id}
+                      index={index}
+                      row={row}
+                      many={invoices.length > 1}
+                      hasError={Boolean(fieldErrors.commercial_invoice_no) && !row.no.trim() && !isEmptyInvoice(row)}
+                      onChange={(change) => updateInvoice(row.id, change)}
+                      onNumber={(value) => setInvoiceNumber(row.id, value)}
+                      onRemove={() => removeInvoice(row)}
+                    />
+                  ))}
+                  {invoiceError && <p className="text-xs text-red-600">{invoiceError}</p>}
+                  <button
+                    type="button"
+                    onClick={() => setInvoices((prev) => [...prev, withRowId()])}
+                    className="btn-outline px-3 py-1.5 text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add another invoice
+                  </button>
+                </div>
+              )}
+              {section.fields.length > 0 && (
+                <div className="card-body grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {section.fields.map(([key, label, kind]) => (
+                    <div key={key}>
+                      <label className="label" htmlFor={key}>
+                        {label} {REQUIRED_FIELDS.has(key) && <span className="text-red-500">*</span>}
+                      </label>
+                      {isAmountKind(kind) ? (
+                        <>
+                          {/* Typing: plain number. Otherwise: ₹ 3,45,423.00 */}
+                          <input
+                            id={key}
+                            type="text"
+                            inputMode="decimal"
+                            value={focusedAmount === key ? values[key] : formatInr(values[key])}
+                            onChange={setValue(key, kind)}
+                            onFocus={() => setFocusedAmount(key)}
+                            onBlur={() => setFocusedAmount(null)}
+                            placeholder="₹ 0.00"
+                            className={`input text-right font-semibold tabular-nums ${fieldErrors[key] ? "border-red-400" : ""}`}
+                          />
+                          {formatInrShort(values[key]) && formatInrShort(values[key]) !== formatInr(values[key]) && (
+                            <p className="mt-1 text-right text-xs font-semibold text-ink-600">
+                              = {formatInrShort(values[key])}
+                            </p>
+                          )}
+                        </>
+                      ) : (
                         <input
                           id={key}
-                          type="text"
-                          inputMode="decimal"
-                          value={focusedAmount === key ? values[key] : formatInr(values[key])}
+                          type={kind === "date" ? "date" : "text"}
+                          inputMode={kind === "int" ? "numeric" : undefined}
+                          value={values[key]}
                           onChange={setValue(key, kind)}
-                          onFocus={() => setFocusedAmount(key)}
-                          onBlur={() => setFocusedAmount(null)}
-                          placeholder="₹ 0.00"
-                          className={`input text-right font-semibold tabular-nums ${fieldErrors[key] ? "border-red-400" : ""}`}
+                          placeholder={kind === "int" ? "0" : ""}
+                          className={`input ${fieldErrors[key] ? "border-red-400" : ""}`}
                         />
-                        {formatInrShort(values[key]) && formatInrShort(values[key]) !== formatInr(values[key]) && (
-                          <p className="mt-1 text-right text-xs font-semibold text-ink-600">
-                            = {formatInrShort(values[key])}
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      <input
-                        id={key}
-                        type={kind === "date" ? "date" : "text"}
-                        inputMode={kind === "int" ? "numeric" : undefined}
-                        value={values[key]}
-                        onChange={setValue(key, kind)}
-                        placeholder={kind === "int" ? "0" : ""}
-                        className={`input ${fieldErrors[key] ? "border-red-400" : ""}`}
-                      />
-                    )}
-                    {fieldErrors[key] && <p className="mt-1 text-xs text-red-600">{fieldErrors[key]}</p>}
-                  </div>
-                ))}
-              </div>
+                      )}
+                      {fieldErrors[key] && <p className="mt-1 text-xs text-red-600">{fieldErrors[key]}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           ))}
 
@@ -1095,7 +1368,7 @@ const ImportDetailsForm = ({ poId }) => {
               <h3 className="card-title">Documents</h3>
               <p className="text-xs text-ink-500">
                 PDF or image, up to {MAX_FILE_MB} MB each. Each file uploads as soon as you pick it. The Out of Charge
-                Copy PDF also fills the details above.
+                Copy PDF also fills the details above, and the E-Way Bill fills the E-Way Bill No.
               </p>
             </div>
             <div className="card-body space-y-5">
@@ -1106,6 +1379,21 @@ const ImportDetailsForm = ({ poId }) => {
                     {section.title}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {section.hasInvoices &&
+                      invoices.map((row, index) => {
+                        const slot = `commercial_invoice_doc:${row.id}`;
+                        return (
+                          <DocSlot
+                            key={slot}
+                            label={invoices.length > 1 ? `Commercial Invoice ${row.no.trim() || index + 1}` : "Commercial Invoice"}
+                            path={row.doc}
+                            uploading={!!uploading[slot]}
+                            error={docErrors[slot]}
+                            onPick={uploadDoc(slot, (path) => updateInvoice(row.id, { doc: path }))}
+                            onRemove={() => updateInvoice(row.id, { doc: "" })}
+                          />
+                        );
+                      })}
                     {section.docs.filter(([key]) => !hiddenDocKeys.includes(key)).map(([key, label]) => (
                       <DocSlot
                         key={key}

@@ -13,6 +13,7 @@ import {
   Ship,
 } from "lucide-react";
 import { toFileUrl } from "../../../Contractor/helpers";
+import { documentRows, readInvoiceRows } from "../../../ImportDetails/invoices";
 import { printDocument } from "./printDocument";
 
 // Document fields of a PO's import details, grouped as in the import details API guide.
@@ -90,15 +91,16 @@ const isImagePath = (path) =>
 // Per-record figures used in the header and summary
 const recordInfo = (record) => {
   const isThirdParty = THIRD_PARTY_DOC_KEYS.some((k) => record[k]);
+  // Every commercial invoice has its own document line
   const sections = DOC_SECTIONS.filter(
     (s) => !s.thirdPartyOnly || isThirdParty,
-  );
-  const keys = sections.flatMap((s) => s.docs.map(([k]) => k));
-  const uploaded = keys.filter((k) => record[k]).length;
+  ).map((s) => ({ ...s, docs: documentRows(s.docs, record) }));
+  const docs = sections.flatMap((s) => s.docs);
+  const uploaded = docs.filter((d) => d.path).length;
   const containers = Array.isArray(record.container_details)
     ? record.container_details.length
     : 0;
-  return { isThirdParty, sections, total: keys.length, uploaded, containers };
+  return { isThirdParty, sections, total: docs.length, uploaded, containers };
 };
 
 const Fact = ({ label, value }) => (
@@ -199,7 +201,7 @@ export const ImportDocumentCards = ({ record }) => {
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       {sections.map((section) => {
-        const done = section.docs.filter(([k]) => record[k]).length;
+        const done = section.docs.filter((d) => d.path).length;
         return (
           <div
             key={section.title}
@@ -220,8 +222,8 @@ export const ImportDocumentCards = ({ record }) => {
               </span>
             </div>
             <ul className="divide-y divide-ink-100">
-              {section.docs.map(([key, label]) => (
-                <DocumentRow key={key} label={label} path={record[key]} />
+              {section.docs.map(({ key, label, path }) => (
+                <DocumentRow key={key} label={label} path={path} />
               ))}
             </ul>
           </div>
@@ -299,7 +301,7 @@ const BoeBlock = ({ record, index, open, onToggle }) => {
             />
             <Fact
               label="Invoice Date"
-              value={formatDate(record.commercial_invoice_date)}
+              value={[...new Set(readInvoiceRows(record).map((row) => formatDate(row.date)))].join(", ")}
             />
             <Fact
               label="Containers"

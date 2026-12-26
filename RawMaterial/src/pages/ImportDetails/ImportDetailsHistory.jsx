@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Api from "../../auth/Api";
 import { ImportDocumentCards } from "../LineWorker/StoreKeeper/PoStockReceiving/ImportDocumentsPanel";
+import { documentRows, readInvoiceRows, splitQuantities } from "./invoices";
 import { formatInr, formatInrShort } from "./amount";
 
 // Lists the import details records (one per bill of entry) of one PO
@@ -110,9 +111,19 @@ const toList = (payload) => {
 
 // Table columns, one row per bill of entry: [header, render(record), extra cell class]
 const isThirdPartyRecord = (record) => THIRD_PARTY_DOC_KEYS.some((k) => record[k]);
-const recordDocKeys = (record) =>
-  DOC_SECTIONS.filter((s) => !s.thirdPartyOnly || isThirdPartyRecord(record)).flatMap((s) => s.docs.map(([k]) => k));
+// Every document the record can have (one per commercial invoice)
+const recordDocs = (record) =>
+  DOC_SECTIONS.filter((s) => !s.thirdPartyOnly || isThirdPartyRecord(record)).flatMap((s) => documentRows(s.docs, record));
 const recordContainers = (record) => (Array.isArray(record.container_details) ? record.container_details : []);
+
+// One line per quantity of each commercial invoice, so number, date, quantity and unit are on the same line.
+// The number and date are only on the invoice's first line.
+const InvoiceLines = ({ record, render, everyLine }) =>
+  readInvoiceRows(record).flatMap((row, i) =>
+    splitQuantities(row).map((pair, j) => (
+      <div key={`${i}_${j}`}>{j && !everyLine ? "\u00a0" : render({ ...row, ...pair })}</div>
+    )),
+  );
 
 const COLUMNS = [
   ["BOE No", (r) => <span className="font-bold text-ink-950">{formatValue(r.boe_no)}</span>],
@@ -122,10 +133,10 @@ const COLUMNS = [
     (r) =>
       isThirdPartyRecord(r) ? <span className="badge-purple">Third Party</span> : <span className="badge-gray">Direct</span>,
   ],
-  ["Commercial Invoice No", (r) => formatValue(r.commercial_invoice_no)],
-  ["Invoice Date", (r) => formatDate(r.commercial_invoice_date)],
-  ["Quantity", (r) => formatValue(r.quantity), "text-right tabular-nums"],
-  ["Unit", (r) => formatValue(r.unit)],
+  ["Commercial Invoice No", (r) => <InvoiceLines record={r} render={(i) => formatValue(i.no)} />],
+  ["Invoice Date", (r) => <InvoiceLines record={r} render={(i) => formatDate(i.date)} />],
+  ["Quantity", (r) => <InvoiceLines record={r} everyLine render={(i) => formatValue(i.quantity)} />, "text-right tabular-nums"],
+  ["Unit", (r) => <InvoiceLines record={r} everyLine render={(i) => formatValue(i.unit)} />],
   ["HBL No", (r) => formatValue(r.hbl_no)],
   ["HBL Date", (r) => formatDate(r.hbl_date)],
   ["MBL No", (r) => formatValue(r.mbl_no)],
@@ -139,8 +150,8 @@ const COLUMNS = [
   [
     "Documents",
     (r) => {
-      const keys = recordDocKeys(r);
-      return `${keys.filter((k) => r[k]).length}/${keys.length}`;
+      const docs = recordDocs(r);
+      return `${docs.filter((d) => d.path).length}/${docs.length}`;
     },
     "text-center tabular-nums",
   ],
@@ -152,8 +163,9 @@ const TOTAL_COLUMNS = COLUMNS.length + 3;
 // ---------- One bill of entry: a table row, plus a details row when opened ----------
 const RecordRow = ({ record, index, expanded, onToggle, onUpdate, detailWidth }) => {
   const containers = recordContainers(record);
-  const docKeys = recordDocKeys(record);
-  const docCount = docKeys.filter((k) => record[k]).length;
+  const docs = recordDocs(record);
+  const docCount = docs.filter((d) => d.path).length;
+  const invoices = readInvoiceRows(record);
   const rowBg = expanded ? "bg-brand-50" : "bg-white group-hover:bg-ink-50";
 
   return (
@@ -211,9 +223,19 @@ const RecordRow = ({ record, index, expanded, onToggle, onUpdate, detailWidth })
                 {/* Commodity description */}
                 <div className="rounded-lg border border-ink-200 bg-white p-3">
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-500">Commodity Description</p>
-                  <p className="whitespace-pre-line break-words text-sm text-ink-900">
-                    {formatValue(record.commodity_discription)}
-                  </p>
+                  {/* With several invoices, each description is under its own invoice number */}
+                  <div className="max-h-96 space-y-3 overflow-y-auto">
+                    {invoices.map((invoice, i) => (
+                      <div key={i}>
+                        {invoices.length > 1 && (
+                          <p className="break-all text-sm font-bold text-ink-950">Invoice {invoice.no}</p>
+                        )}
+                        <p className="whitespace-pre-line break-words text-sm text-ink-900">
+                          {formatValue(invoice.description)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Containers */}
@@ -255,16 +277,16 @@ const RecordRow = ({ record, index, expanded, onToggle, onUpdate, detailWidth })
                   <div className="flex items-center gap-3 sm:w-64">
                     <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-200">
                       <div
-                        className={`h-full rounded-full ${docCount === docKeys.length ? "bg-green-500" : "bg-brand-400"}`}
-                        style={{ width: `${docKeys.length ? Math.round((docCount / docKeys.length) * 100) : 0}%` }}
+                        className={`h-full rounded-full ${docCount === docs.length ? "bg-green-500" : "bg-brand-400"}`}
+                        style={{ width: `${docs.length ? Math.round((docCount / docs.length) * 100) : 0}%` }}
                       />
                     </div>
                     <span
                       className={`text-xs font-bold tabular-nums ${
-                        docCount === docKeys.length ? "text-green-700" : "text-amber-700"
+                        docCount === docs.length ? "text-green-700" : "text-amber-700"
                       }`}
                     >
-                      {docCount}/{docKeys.length} uploaded
+                      {docCount}/{docs.length} uploaded
                     </span>
                   </div>
                 </div>
