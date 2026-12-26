@@ -17,9 +17,6 @@ const INITIAL_FORM_DATA = {
   pv_module_datasheet: '',
   site_location: '',
   tilt_angle: '',
-  total_modules: '',
-  mms_weight_per_mwp: '',
-  total_mms_weight: '',
 }
 
 const MegaProjectCreate = () => {
@@ -378,54 +375,6 @@ const MegaProjectCreate = () => {
           </div>
 
           <div>
-            <label htmlFor="module_in_plant" className="block text-sm font-medium text-ink-700 mb-1">
-              Modules in Plant <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="module_in_plant"
-              name="module_in_plant"
-              value={formData.module_in_plant}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="weight_per_mw_peak" className="block text-sm font-medium text-ink-700 mb-1">
-              Weight per MWp <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="weight_per_mw_peak"
-              name="weight_per_mw_peak"
-              value={formData.weight_per_mw_peak}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="weight_for_complete_plant" className="block text-sm font-medium text-ink-700 mb-1">
-              Weight for Complete Plant <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="weight_for_complete_plant"
-              name="weight_for_complete_plant"
-              value={formData.weight_for_complete_plant}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div>
             <label htmlFor="pv_module_datasheet" className="block text-sm font-medium text-ink-700 mb-1">
               PV Module Datasheet <span className="text-red-600">*</span>
             </label>
@@ -457,54 +406,6 @@ const MegaProjectCreate = () => {
               </p>
             )}
           </div>
-          <div>
-            <label htmlFor="total_modules" className="block text-sm font-medium text-ink-700 mb-1">
-              Total Number of Modules in Plant <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="total_modules"
-              name="total_modules"
-              value={formData.total_modules}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="mms_weight_per_mwp" className="block text-sm font-medium text-ink-700 mb-1">
-              Total MMS Weight per MW Peak <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="mms_weight_per_mwp"
-              name="mms_weight_per_mwp"
-              value={formData.mms_weight_per_mwp}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="total_mms_weight" className="block text-sm font-medium text-ink-700 mb-1">
-              Total MMS Weight for Complete Plant <span className="text-red-600">*</span>
-            </label>
-            <input
-              type="text"
-              id="total_mms_weight"
-              name="total_mms_weight"
-              value={formData.total_mms_weight}
-              onChange={handleChange}
-              className={fieldClassName}
-              required
-              disabled={loading}
-            />
-          </div>
-
           <div>
             <label htmlFor="site_location" className="block text-sm font-medium text-ink-700 mb-1">
               Site Location <span className="text-red-600">*</span>

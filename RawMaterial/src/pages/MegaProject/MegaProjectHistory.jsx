@@ -222,9 +222,6 @@ const MegaProjectHistory = () => {
               <Field label="Plant DC" value={show(project.plant_capacity_dc)} />
               <Field label="Tilt Angle" value={show(project.tilt_angle)} />
               <Field label="PV Datasheet" value={show(project.pv_module_datasheet)} />
-              <Field label="Modules in Plant" value={show(project.module_in_plant)} />
-              <Field label="Weight per MWp" value={show(project.weight_per_mw_peak)} />
-              <Field label="Weight for Complete Plant" value={show(project.weight_for_complete_plant)} />
               {plateText(project) && <Field label="Table Plate" value={plateText(project)} />}
             </dl>
 

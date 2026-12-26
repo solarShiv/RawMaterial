@@ -47,10 +47,6 @@ const MegaProjectStructure = () => {
   const [megaProjects, setMegaProjects] = useState([])
   const [selectedMegaProjectId, setSelectedMegaProjectId] = useDraftState('mega-project-structure:project', '')
   const [tableConfigName, setTableConfigName] = useDraftState('mega-project-structure:table-config', '')
-  const [tableConfigQuantity, setTableConfigQuantity] = useDraftState(
-    'mega-project-structure:table-config-quantity',
-    ''
-  )
   const [tableConfigs, setTableConfigs] = useState([])
   const [loadingTableConfigs, setLoadingTableConfigs] = useState(true)
   const [tableConfigError, setTableConfigError] = useState('')
@@ -79,13 +75,11 @@ const MegaProjectStructure = () => {
   const hasDraft =
     Boolean(selectedMegaProjectId) ||
     Boolean(tableConfigName) ||
-    Boolean(tableConfigQuantity) ||
     selectedItemIds.length > 0
 
   const clearDraft = () => {
     setSelectedMegaProjectId('')
     setTableConfigName('')
-    setTableConfigQuantity('')
     setSelectedItemIds([])
     setRows({})
     setError('')
@@ -107,15 +101,9 @@ const MegaProjectStructure = () => {
       return
     }
 
-    if (!(Number(tableConfigQuantity) > 0)) {
-      setError(`Enter a quantity greater than 0 for ${tableConfigName}`)
-      return
-    }
-
     const payload = {
       mega_project_id: selectedMegaProjectId,
       table_config_name: tableConfigName,
-      table_config_quantity: Number(tableConfigQuantity),
       items: selectedItemIds.map((itemId) => toPayloadItem(itemId, rows[itemId] || emptyRow())),
     }
 
@@ -126,7 +114,6 @@ const MegaProjectStructure = () => {
       // Clear the form for the next entry
       setSelectedMegaProjectId('')
       setTableConfigName('')
-      setTableConfigQuantity('')
       setSelectedItemIds([])
       setRows({})
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -246,28 +233,6 @@ const MegaProjectStructure = () => {
             </p>
           )}
         </div>
-
-        {tableConfigName && (
-          <div>
-            <label htmlFor="table_config_quantity" className="block text-sm font-medium text-ink-700 mb-1">
-              Table Config Quantity <span className="text-red-600">*</span>
-              <span className="ml-1 font-normal text-ink-500">({tableConfigName})</span>
-            </label>
-            <input
-              id="table_config_quantity"
-              type="number"
-              min="1"
-              step="1"
-              inputMode="numeric"
-              placeholder="Enter quantity"
-              value={tableConfigQuantity}
-              onChange={(event) => setTableConfigQuantity(event.target.value)}
-              className="input w-full"
-              required
-              disabled={submitting}
-            />
-          </div>
-        )}
 
         <div className="md:col-span-2">
           <MultiSelect
