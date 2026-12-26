@@ -17,9 +17,9 @@ const INITIAL_FORM_DATA = {
   pv_module_datasheet: '',
   site_location: '',
   tilt_angle: '',
-  module_in_plant: '',
-  weight_per_mw_peak: '',
-  weight_for_complete_plant: '',
+  total_modules: '',
+  mms_weight_per_mwp: '',
+  total_mms_weight: '',
 }
 
 const MegaProjectCreate = () => {
@@ -457,6 +457,54 @@ const MegaProjectCreate = () => {
               </p>
             )}
           </div>
+          <div>
+            <label htmlFor="total_modules" className="block text-sm font-medium text-ink-700 mb-1">
+              Total Number of Modules in Plant <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="text"
+              id="total_modules"
+              name="total_modules"
+              value={formData.total_modules}
+              onChange={handleChange}
+              className={fieldClassName}
+              required
+              disabled={loading}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="mms_weight_per_mwp" className="block text-sm font-medium text-ink-700 mb-1">
+              Total MMS Weight per MW Peak <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="text"
+              id="mms_weight_per_mwp"
+              name="mms_weight_per_mwp"
+              value={formData.mms_weight_per_mwp}
+              onChange={handleChange}
+              className={fieldClassName}
+              required
+              disabled={loading}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="total_mms_weight" className="block text-sm font-medium text-ink-700 mb-1">
+              Total MMS Weight for Complete Plant <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="text"
+              id="total_mms_weight"
+              name="total_mms_weight"
+              value={formData.total_mms_weight}
+              onChange={handleChange}
+              className={fieldClassName}
+              required
+              disabled={loading}
+            />
+          </div>
+
           <div>
             <label htmlFor="site_location" className="block text-sm font-medium text-ink-700 mb-1">
               Site Location <span className="text-red-600">*</span>
